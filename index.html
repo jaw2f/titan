@@ -179,6 +179,7 @@
 
       emitFrostDust(c, ux, uy);
 
+      // 1 đuôi chính 2 màu (xanh ngọc -> hồng nhạt -> trong suốt)
       const tailGrad = ctx.createLinearGradient(c.x, c.y, tx, ty);
       tailGrad.addColorStop(0, `rgba(180, 246, 255, ${0.95 * fade})`);
       tailGrad.addColorStop(0.28, `rgba(126, 240, 255, ${0.68 * fade})`);
@@ -189,6 +190,7 @@
       ctx.lineCap = "round";
       ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(tx, ty); ctx.stroke();
 
+      // Đầu sao chổi: hào quang sương mềm hòa vào đuôi (không tạo dáng mũi tên/rocket)
       ctx.save();
       ctx.translate(c.x, c.y);
       ctx.rotate(angle);
@@ -221,7 +223,7 @@
     drawSpace();
 
     // =====================================================
-    // 2. TÁCH NỀN FLOOD-FILL + ĐỤC KHE GIỮA 2 CHÂN
+    // 2. TÁCH NỀN FLOOD-FILL + FEATHER + LỌC MẢNH VỤN
     // =====================================================
     function floodRemoveBg(ctx, w, h, isBg, feather = 1) {
       const img = ctx.getImageData(0, 0, w, h), d = img.data;
@@ -251,42 +253,6 @@
       ctx.putImageData(img, 0, 0);
     }
 
-    const LEG_GAP_CONFIG = {
-      centerX: 0.515,
-      topY: 0.62,
-      bottomY: 1.0,
-      topHalfW: 0.025,
-      bottomHalfW: 0.095
-    };
-
-    function carveLegGap(ctx, w, h) {
-      const img = ctx.getImageData(0, 0, w, h), d = img.data;
-      const y0 = Math.round(h * LEG_GAP_CONFIG.topY);
-      const y1 = Math.min(h - 1, Math.round(h * LEG_GAP_CONFIG.bottomY));
-      const spanY = Math.max(1, y1 - y0);
-
-      for (let y = y0; y <= y1; y++) {
-        const t = (y - y0) / spanY;
-        const halfW = w * (LEG_GAP_CONFIG.topHalfW + (LEG_GAP_CONFIG.bottomHalfW - LEG_GAP_CONFIG.topHalfW) * t);
-        const cx = w * LEG_GAP_CONFIG.centerX;
-        const xStart = Math.max(0, Math.floor(cx - halfW));
-        const xEnd = Math.min(w - 1, Math.ceil(cx + halfW));
-
-        for (let x = xStart; x <= xEnd; x++) {
-          const p = (y * w + x) * 4;
-          const r = d[p], g = d[p + 1], b = d[p + 2];
-          const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-          const sat = Math.max(r, g, b) - Math.min(r, g, b);
-          // Vùng lõi giữa hai chân (gần trục giữa) cắt sạch; mép ngoài chỉ cắt phần sáng/nền nhạt
-          const edgeRatio = halfW > 0 ? Math.abs(x - cx) / halfW : 0;
-          if (edgeRatio < 0.65 || luma > 120 || (sat < 40 && luma > 82)) {
-            d[p + 3] = 0;
-          }
-        }
-      }
-      ctx.putImageData(img, 0, 0);
-    }
-
     function keepLargestComponent(ctx, w, h) {
       const img = ctx.getImageData(0, 0, w, h), d = img.data;
       const seen = new Uint8Array(w * h), queue = new Int32Array(w * h), comps = [];
@@ -310,12 +276,11 @@
     }
 
     // =====================================================
-    // 3. TÔ MÀU ROBOT + GIỮ TRONG SUỐT KHE GIỮA 2 CHÂN
+    // 3. TÔ MÀU ROBOT CỐ ĐỊNH THEO ẢNH MẪU (KHÔNG RANDOM)
     // =====================================================
     const robotCanvas = document.getElementById("robot-canvas"), robotCtx = robotCanvas.getContext("2d");
     const handHit = document.getElementById("robot-hand-hit");
     const robotShadeCanvas = document.createElement("canvas"), robotShadeCtx = robotShadeCanvas.getContext("2d");
-    const robotMaskCanvas = document.createElement("canvas"), robotMaskCtx = robotMaskCanvas.getContext("2d");
 
     const TRACTOR_COLORS = [
       [110, 232, 255],
@@ -333,29 +298,14 @@
     };
 
     const robotImg = new Image();
-    robotImg.src = "robot.jpg";
+    robotImg.src = "robot.png";
     robotImg.onload = () => {
       const sx = Math.round(robotImg.width * 0.08), sy = Math.round(robotImg.height * 0.11);
       const sw = Math.round(robotImg.width * 0.80), sh = Math.round(robotImg.height * 0.54);
-      robotCanvas.width = robotShadeCanvas.width = robotMaskCanvas.width = sw;
-      robotCanvas.height = robotShadeCanvas.height = robotMaskCanvas.height = sh;
-
+      robotCanvas.width = robotShadeCanvas.width = sw; robotCanvas.height = robotShadeCanvas.height = sh;
       robotShadeCtx.drawImage(robotImg, sx, sy, sw, sh, 0, 0, sw, sh);
       floodRemoveBg(robotShadeCtx, sw, sh, (r, g, b) => (0.299 * r + 0.587 * g + 0.114 * b) > 195, 1);
-      carveLegGap(robotShadeCtx, sw, sh);
-
-      const shadeImg = robotShadeCtx.getImageData(0, 0, sw, sh);
-      const maskImg = robotMaskCtx.createImageData(sw, sh);
-      for (let i = 0; i < sw * sh; i++) {
-        const a = shadeImg.data[i * 4 + 3];
-        maskImg.data[i * 4] = 255;
-        maskImg.data[i * 4 + 1] = 255;
-        maskImg.data[i * 4 + 2] = 255;
-        maskImg.data[i * 4 + 3] = a;
-      }
-      robotMaskCtx.putImageData(maskImg, 0, 0);
-
-      const maskUrl = robotMaskCanvas.toDataURL("image/png");
+      const maskUrl = robotShadeCanvas.toDataURL("image/png");
       robotCanvas.style.webkitMaskImage = robotCanvas.style.maskImage = `url(${maskUrl})`;
       applyRobotColor("default");
     };
@@ -371,10 +321,7 @@
       robotCtx.globalCompositeOperation = "lighter"; robotCtx.fillStyle = pal.highlight;
       robotCtx.globalAlpha = mode === "default" ? 0.22 : (mode === "lava" ? 0.24 : 0.14);
       robotCtx.fillRect(0, 0, w, h);
-      robotCtx.globalCompositeOperation = "destination-in";
-      robotCtx.globalAlpha = 1;
-      robotCtx.drawImage(robotMaskCanvas, 0, 0);
-      robotCtx.globalCompositeOperation = "source-over";
+      robotCtx.globalAlpha = 1; robotCtx.globalCompositeOperation = "source-over";
       robotCanvas.style.filter = `drop-shadow(0 0 15px ${pal.glow})`;
     }
 

@@ -16,8 +16,7 @@
     #spaceCanvas, #fxCanvas { position: fixed; inset: 0; pointer-events: none; }
     #spaceCanvas { z-index: 1; }
     #fxCanvas { z-index: 6; }
-    #stage { position: relative; width: 100%; height: 100%; z-index: 2; }
-    #stage.is-shaking { animation: stageShake var(--shake-dur, 0.19s) ease-out; }
+    #stage { position: relative; width: 100%; height: 100%; z-index: 2; will-change: transform; }
 
     .asteroid-wrap { position: absolute; cursor: pointer; z-index: 3; transition: transform 0.14s ease; }
     .asteroid-wrap:active { transform: scale(0.93) !important; }
@@ -61,21 +60,13 @@
     #robot-canvas.flip-left { transform: scaleX(-1); }
 
     #robot-hand-hit {
-      position: absolute; top: 56%; left: 61%; width: 84px; height: 84px;
-      margin-left: -42px; margin-top: -42px; border-radius: 50%; z-index: 9;
+      position: absolute; top: 56%; left: 61%; width: 78px; height: 78px;
+      margin-left: -39px; margin-top: -39px; border-radius: 50%; z-index: 8;
       cursor: pointer; background: transparent; border: none; pointer-events: auto;
       transition: left 0.35s cubic-bezier(0.22, 1, 0.36, 1);
     }
     #robot-hand-hit.hand-left { left: 33%; }
 
-    @keyframes stageShake {
-      0%   { transform: translate3d(0, 0, 0); }
-      18%  { transform: translate3d(calc(var(--shake-x, 12px) * -1), calc(var(--shake-y, 8px) * 0.8), 0); }
-      38%  { transform: translate3d(var(--shake-x, 12px), calc(var(--shake-y, 8px) * -0.9), 0); }
-      60%  { transform: translate3d(calc(var(--shake-x, 12px) * -0.7), calc(var(--shake-y, 8px) * -0.5), 0); }
-      80%  { transform: translate3d(calc(var(--shake-x, 12px) * 0.45), calc(var(--shake-y, 8px) * 0.4), 0); }
-      100% { transform: translate3d(0, 0, 0); }
-    }
     @keyframes auraPullPulse {
       0%, 100% { inset: -8%; opacity: 0.78; filter: blur(10px); }
       50% { inset: -18%; opacity: 1; filter: blur(15px); }
@@ -90,7 +81,7 @@
       #ast-orange-wrap { top: 10%; right: 4%; width: 118px; }
       #ast-black-wrap { bottom: 10%; right: 6%; width: 126px; }
       #robot-wrap { top: 58%; left: 44%; width: 205px; }
-      #robot-hand-hit { width: 62px; height: 62px; margin-left: -31px; margin-top: -31px; }
+      #robot-hand-hit { width: 58px; height: 58px; margin-left: -29px; margin-top: -29px; }
     }
   </style>
 </head>
@@ -118,13 +109,23 @@
     const resize = () => { W = window.innerWidth; H = window.innerHeight; spaceCanvas.width = fxCanvas.width = W; spaceCanvas.height = fxCanvas.height = H; };
     window.addEventListener("resize", resize); resize();
 
-    function shakeStage(intensity = 12, durationMs = 190) {
-      stageEl.style.setProperty("--shake-x", `${intensity}px`);
-      stageEl.style.setProperty("--shake-y", `${Math.round(intensity * 0.68)}px`);
-      stageEl.style.setProperty("--shake-dur", `${durationMs}ms`);
-      stageEl.classList.remove("is-shaking");
-      void stageEl.offsetWidth;
-      stageEl.classList.add("is-shaking");
+    // Rung màn hình bằng JS trực tiếp để thấy rõ và không bị CSS animation khựng
+    let shakeState = null;
+    function shakeStage(intensity = 15, durationMs = 260) {
+      shakeState = { startMs: performance.now(), durationMs, intensity };
+    }
+    function updateScreenShake() {
+      if (!shakeState) return;
+      const t = (performance.now() - shakeState.startMs) / shakeState.durationMs;
+      if (t >= 1) {
+        shakeState = null;
+        stageEl.style.transform = "";
+        return;
+      }
+      const damp = (1 - t) * (1 - t);
+      const sx = ((Math.random() * 2 - 1) * shakeState.intensity * damp).toFixed(1);
+      const sy = ((Math.random() * 2 - 1) * shakeState.intensity * 0.78 * damp).toFixed(1);
+      stageEl.style.transform = `translate3d(${sx}px, ${sy}px, 0)`;
     }
 
     const stars = Array.from({ length: 140 }, () => ({
@@ -134,51 +135,55 @@
 
     let comet = null;
     const frostDust = [];
+    const MAX_FROST = 95;
     const DIAGONAL_ANGLES = [Math.PI * 0.25, Math.PI * 0.75, -Math.PI * 0.25, -Math.PI * 0.75];
 
     function spawnComet() {
       if (comet) return;
       const angle = DIAGONAL_ANGLES[Math.floor(Math.random() * 4)] + (Math.random() - 0.5) * 0.14;
-      const speed = 4.4 + Math.random() * 2.1, vx = Math.cos(angle) * speed, vy = Math.sin(angle) * speed;
+      const speed = 4.2 + Math.random() * 2.4, vx = Math.cos(angle) * speed, vy = Math.sin(angle) * speed;
       const x = vx > 0 ? (Math.random() < 0.5 ? Math.random() * W * 0.7 : -40) : (Math.random() < 0.5 ? W * 0.3 + Math.random() * W * 0.7 : W + 40);
       const y = vy > 0 ? -40 : H + 40;
-      comet = { x, y, vx, vy, tail: 175, life: 0, maxLife: Math.ceil((Math.max(W, H) + 280) / speed) };
+      comet = { x, y, vx, vy, tail: 165, life: 0, maxLife: Math.ceil((Math.max(W, H) + 280) / speed) };
     }
-    setTimeout(spawnComet, 2200);
-    setInterval(() => { if (!document.hidden && Math.random() < 0.8) spawnComet(); }, 5000);
+    setTimeout(spawnComet, 2400);
+    setInterval(() => { if (!document.hidden && Math.random() < 0.78) spawnComet(); }, 5200);
 
-    function drawFrostComet(ctx, c) {
+    function emitFrostDust(c) {
       const n = Math.hypot(c.vx, c.vy) || 1, ux = c.vx / n, uy = c.vy / n;
-      const tx = c.x - ux * c.tail, ty = c.y - uy * c.tail;
-      const fade = Math.min(1, (c.maxLife - c.life) / 22);
-
-      // Vệt băng mờ kéo dài
-      const mist = ctx.createLinearGradient(c.x, c.y, tx, ty);
-      mist.addColorStop(0, `rgba(225, 252, 255, ${0.85 * fade})`);
-      mist.addColorStop(0.35, `rgba(126, 240, 255, ${0.42 * fade})`);
-      mist.addColorStop(1, "rgba(65, 185, 255, 0)");
-      ctx.strokeStyle = mist; ctx.lineWidth = 6.5; ctx.lineCap = "round";
-      ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(tx, ty); ctx.stroke();
-
-      // Lõi băng sáng mảnh ở đầu
-      ctx.strokeStyle = `rgba(245, 255, 255, ${0.95 * fade})`; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(c.x, c.y);
-      ctx.lineTo(c.x - ux * c.tail * 0.45, c.y - uy * c.tail * 0.45);
-      ctx.stroke();
-
-      // Rải hạt tuyết mịn dọc đuôi
-      for (let i = 0; i < 3; i++) {
-        const back = Math.random() * c.tail * 0.85;
-        const spread = (Math.random() - 0.5) * 26;
+      for (let i = 0; i < 2; i++) {
+        if (frostDust.length >= MAX_FROST) frostDust.shift();
+        const back = Math.random() * 38;
+        const spread = (Math.random() - 0.5) * 18;
         frostDust.push({
           x: c.x - ux * back - uy * spread,
           y: c.y - uy * back + ux * spread,
-          vx: -ux * (0.4 + Math.random() * 0.7) + (Math.random() - 0.5) * 0.5,
-          vy: -uy * (0.4 + Math.random() * 0.7) + 0.35 + Math.random() * 0.45,
-          r: Math.random() * 1.9 + 0.8,
-          life: 0.75 + Math.random() * 0.25
+          vx: -ux * (0.25 + Math.random() * 0.5) + (Math.random() - 0.5) * 0.65,
+          vy: -uy * (0.25 + Math.random() * 0.5) + (Math.random() - 0.5) * 0.65,
+          r: Math.random() * 2.1 + 0.9,
+          life: 1,
+          decay: Math.random() * 0.018 + 0.012,
+          twinkle: Math.random() * Math.PI * 2,
+          spark: Math.random() < 0.35
         });
       }
+    }
+
+    function drawComet(ctx, c) {
+      const n = Math.hypot(c.vx, c.vy) || 1, ux = c.vx / n, uy = c.vy / n;
+      const tx = c.x - ux * c.tail, ty = c.y - uy * c.tail, fade = Math.min(1, (c.maxLife - c.life) / 25);
+
+      const ionGrad = ctx.createLinearGradient(c.x, c.y, tx, ty);
+      ionGrad.addColorStop(0, `rgba(126, 240, 255, ${0.9 * fade})`); ionGrad.addColorStop(1, "rgba(40, 160, 255, 0)");
+      ctx.strokeStyle = ionGrad; ctx.lineWidth = 3.2; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(tx, ty); ctx.stroke();
+
+      const angle2 = Math.atan2(uy, ux) + Math.PI + 0.11;
+      const dx2 = Math.cos(angle2) * c.tail * 0.85, dy2 = Math.sin(angle2) * c.tail * 0.85;
+      const pinkGrad = ctx.createLinearGradient(c.x, c.y, c.x + dx2, c.y + dy2);
+      pinkGrad.addColorStop(0, `rgba(255, 198, 224, ${0.72 * fade})`); pinkGrad.addColorStop(1, "rgba(232, 130, 182, 0)");
+      ctx.strokeStyle = pinkGrad; ctx.lineWidth = 6.2;
+      ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x + dx2, c.y + dy2); ctx.stroke();
     }
 
     let spaceRafId = null, fxRafId = null, hiddenAt = null;
@@ -193,15 +198,30 @@
       }
       if (comet) {
         comet.x += comet.vx; comet.y += comet.vy; comet.life++;
-        drawFrostComet(sCtx, comet);
+        emitFrostDust(comet);
+        drawComet(sCtx, comet);
         if (comet.life >= comet.maxLife) comet = null;
       }
       for (let i = frostDust.length - 1; i >= 0; i--) {
-        const d = frostDust[i];
-        d.x += d.vx; d.y += d.vy; d.vy += 0.015; d.life -= 0.018;
-        if (d.life <= 0) { frostDust.splice(i, 1); continue; }
-        sCtx.fillStyle = `rgba(210, 250, 255, ${d.life * 0.85})`;
-        sCtx.beginPath(); sCtx.arc(d.x, d.y, d.r, 0, Math.PI * 2); sCtx.fill();
+        const f = frostDust[i];
+        f.x += f.vx; f.y += f.vy; f.life -= f.decay; f.twinkle += 0.18;
+        if (f.life <= 0) { frostDust.splice(i, 1); continue; }
+        const a = f.life * (0.65 + 0.35 * Math.sin(f.twinkle));
+        sCtx.save();
+        sCtx.globalAlpha = Math.max(0, a);
+        sCtx.fillStyle = f.spark ? "#f2fdff" : "#9feaff";
+        sCtx.beginPath();
+        sCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        sCtx.fill();
+        if (f.spark) {
+          const arm = f.r * 2.6;
+          sCtx.strokeStyle = "#e8fbff"; sCtx.lineWidth = 0.9;
+          sCtx.beginPath();
+          sCtx.moveTo(f.x - arm, f.y); sCtx.lineTo(f.x + arm, f.y);
+          sCtx.moveTo(f.x, f.y - arm); sCtx.lineTo(f.x, f.y + arm);
+          sCtx.stroke();
+        }
+        sCtx.restore();
       }
       spaceRafId = requestAnimationFrame(drawSpace);
     }
@@ -330,7 +350,7 @@
     })();
 
     const MAX_PARTICLES = 145, particles = [], shockwaves = [];
-    let tractorBeam = null, blackPullAnim = null, resetTimer = null;
+    let tractorBeam = null, blackPullAnim = null;
 
     function spawnBurst(x, y, type, multiplier = 1) {
       shockwaves.push({
@@ -405,15 +425,15 @@
       if (!tractorBeam) return;
       const blackEl = document.getElementById("ast-black-wrap"), hand = getCenter(handHit), black = getCenter(blackEl);
       const dx = black.x - hand.x, dy = black.y - hand.y, dist = Math.hypot(dx, dy) || 1;
-      const alpha = Math.sin(Math.min(1, tractorBeam.t) * Math.PI) * 0.85, [r, g, b] = PALETTES.default.rgb;
+      const alpha = Math.sin(Math.min(1, tractorBeam.t) * Math.PI) * 0.78, [r, g, b] = PALETTES.default.rgb;
 
       ctx.save(); ctx.translate(hand.x, hand.y); ctx.rotate(Math.atan2(dy, dx));
       const grad = ctx.createLinearGradient(0, 0, dist, 0);
-      grad.addColorStop(0, `rgba(${r},${g},${b},${alpha * 0.78})`); grad.addColorStop(0.65, `rgba(${r},${g},${b},${alpha * 0.36})`); grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
-      ctx.fillStyle = grad; ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(dist, -60); ctx.lineTo(dist, 60); ctx.lineTo(0, 12); ctx.closePath(); ctx.fill();
+      grad.addColorStop(0, `rgba(${r},${g},${b},${alpha * 0.72})`); grad.addColorStop(0.65, `rgba(${r},${g},${b},${alpha * 0.32})`); grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+      ctx.fillStyle = grad; ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(dist, -58); ctx.lineTo(dist, 58); ctx.lineTo(0, 11); ctx.closePath(); ctx.fill();
       for (let i = 0; i < 4; i++) {
         const phase = (tractorBeam.phase + i * 0.25) % 1;
-        ctx.strokeStyle = `rgba(235,250,255,${(1 - phase) * alpha * 0.9})`; ctx.lineWidth = 1.8;
+        ctx.strokeStyle = `rgba(235,250,255,${(1 - phase) * alpha * 0.85})`; ctx.lineWidth = 1.6;
         ctx.beginPath(); ctx.ellipse((1 - phase) * dist, 0, 5, 10 + (1 - phase) * 44, 0, 0, Math.PI * 2); ctx.stroke();
       }
       ctx.restore();
@@ -426,22 +446,18 @@
       const easedT = rawT * rawT * (3 - 2 * rawT);
       blackEl.style.setProperty("--pull-x", `${(blackPullAnim.tx * easedT).toFixed(1)}px`);
       blackEl.style.setProperty("--pull-y", `${(blackPullAnim.ty * easedT).toFixed(1)}px`);
-      if (tractorBeam) { tractorBeam.t = rawT; tractorBeam.phase = (tractorBeam.phase + 0.035) % 1; }
+      if (tractorBeam) { tractorBeam.t = rawT; tractorBeam.phase = (tractorBeam.phase + 0.032) % 1; }
       if (rawT >= 1) {
         const c = getCenter(blackEl); blackPullAnim = null; tractorBeam = null;
-        blackEl.classList.add("is-hidden-blast"); spawnBurst(c.x, c.y, "lava", 1.35); shakeStage(18, 240);
-        clearTimeout(resetTimer);
-        resetTimer = setTimeout(() => {
-          blackEl.style.setProperty("--pull-x", "0px");
-          blackEl.style.setProperty("--pull-y", "0px");
-          blackEl.classList.remove("is-pulled", "is-hidden-blast");
-        }, 420);
+        blackEl.classList.add("is-hidden-blast"); spawnBurst(c.x, c.y, "lava", 1.35); shakeStage(24, 340);
+        setTimeout(() => { blackEl.style.setProperty("--pull-x", "0px"); blackEl.style.setProperty("--pull-y", "0px"); blackEl.classList.remove("is-pulled", "is-hidden-blast"); }, 420);
       }
     }
 
     function drawParticles() {
       if (document.hidden) { fxRafId = null; return; }
       fxCtx.clearRect(0, 0, W, H);
+      updateScreenShake();
       updateBlackPull();
       drawTractorBeam(fxCtx);
 
@@ -482,7 +498,11 @@
         if (spaceRafId) { cancelAnimationFrame(spaceRafId); spaceRafId = null; }
         if (fxRafId) { cancelAnimationFrame(fxRafId); fxRafId = null; }
       } else {
-        if (hiddenAt !== null && blackPullAnim) blackPullAnim.startMs += performance.now() - hiddenAt;
+        if (hiddenAt !== null) {
+          const dt = performance.now() - hiddenAt;
+          if (blackPullAnim) blackPullAnim.startMs += dt;
+          if (shakeState) shakeState.startMs += dt;
+        }
         hiddenAt = null;
         startLoops();
       }
@@ -491,25 +511,17 @@
     startLoops();
 
     handHit.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (blackPullAnim) return;
-      clearTimeout(resetTimer);
-      const blackEl = document.getElementById("ast-black-wrap");
-      blackEl.classList.remove("is-pulled", "is-hidden-blast");
-      blackEl.style.setProperty("--pull-x", "0px");
-      blackEl.style.setProperty("--pull-y", "0px");
-      void blackEl.offsetWidth;
-
-      const hand = getCenter(handHit), black = getCenter(blackEl);
-      const dx = hand.x - black.x, dy = hand.y - black.y, dist = Math.hypot(dx, dy) || 1;
-      const ratio = Math.max(0, (dist - 52) / dist);
+      e.stopPropagation(); if (blackPullAnim) return;
+      const blackEl = document.getElementById("ast-black-wrap"), hand = getCenter(handHit), black = getCenter(blackEl);
+      const dx = hand.x - black.x, dy = hand.y - black.y, dist = Math.hypot(dx, dy) || 1, ratio = Math.max(0, (dist - 52) / dist);
+      blackEl.classList.remove("is-hidden-blast");
       blackEl.classList.add("is-pulled");
       blackPullAnim = { startMs: performance.now(), durationMs: 1350, tx: dx * ratio, ty: dy * ratio };
       tractorBeam = { t: 0, phase: 0 };
-      shakeStage(9, 150);
+      shakeStage(12, 200);
     });
 
-    [["ast-blue-wrap", "ice", 12, 180], ["ast-orange-wrap", "rock", 13, 190], ["ast-black-wrap", "lava", 16, 220]].forEach(([id, mode, shakePx, shakeMs]) => {
+    [["ast-blue-wrap", "ice", 15, 250], ["ast-orange-wrap", "rock", 16, 260], ["ast-black-wrap", "lava", 20, 300]].forEach(([id, mode, shakePx, shakeMs]) => {
       document.getElementById(id).addEventListener("click", (e) => {
         const c = getCenter(e.currentTarget); spawnBurst(c.x, c.y, mode); tintRobot(mode);
         shakeStage(shakePx, shakeMs);

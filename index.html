@@ -298,7 +298,7 @@
     }
 
     // =====================================================
-    // 3. GIỮ NGUYÊN HÌNH ROBOT TRƯỚC + ĐỔI MÀU RANDOM TƯƠI SÁNG
+    // 3. GIỮ NGUYÊN MASK TRONG SUỐT + PRESET MÀU ĐẸP
     // =====================================================
     const robotCanvas = document.getElementById("robot-canvas"), robotCtx = robotCanvas.getContext("2d");
     const handHit = document.getElementById("robot-hand-hit");
@@ -315,33 +315,31 @@
       [126, 255, 194]
     ];
 
-    const PALETTES = {
-      default: { fill: "#f3d8be", glow: "rgba(218, 152, 102, 0.55)" },
-      rock:    { fill: "#d67a36", glow: "rgba(255, 185, 92, 0.62)" },
-      lava:    { fill: "#e85d24", glow: "rgba(255, 95, 35, 0.68)" }
+    const ICE_PRESETS = [
+      { hueDeg: 55, sat: 1.05, bright: 1.06, contrast: 1.08, glow: "rgba(110, 236, 255, 0.68)" }, // Cyan băng
+      { hueDeg: 38, sat: 1.02, bright: 1.04, contrast: 1.08, glow: "rgba(86, 238, 206, 0.64)" }, // Xanh ngọc
+      { hueDeg: 95, sat: 1.08, bright: 1.05, contrast: 1.10, glow: "rgba(92, 168, 255, 0.68)" }  // Xanh coban
+    ];
+
+    const RANDOM_PRESETS = [
+      { hueDeg: 155, sat: 1.04, bright: 1.07, contrast: 1.09, glow: "rgba(196, 130, 255, 0.66)" }, // Tím neon
+      { hueDeg: 82,  sat: 1.06, bright: 1.06, contrast: 1.08, glow: "rgba(102, 208, 255, 0.66)" }, // Xanh dương sáng
+      { hueDeg: -72, sat: 0.98, bright: 1.08, contrast: 1.10, glow: "rgba(255, 206, 108, 0.65)" }, // Vàng gold
+      { hueDeg: 215, sat: 1.02, bright: 1.09, contrast: 1.07, glow: "rgba(255, 142, 186, 0.65)" }, // Hồng coral
+      { hueDeg: 64,  sat: 0.88, bright: 1.12, contrast: 1.06, glow: "rgba(196, 244, 255, 0.62)" }  // Bạc / Cyan
+    ];
+
+    const MODE_PRESETS = {
+      rock: { hueDeg: -92,  sat: 1.06, bright: 1.04, contrast: 1.10, glow: "rgba(229, 147, 76, 0.64)" },
+      lava: { hueDeg: -118, sat: 1.14, bright: 1.04, contrast: 1.12, glow: "rgba(255, 95, 35, 0.68)" }
     };
 
     function randomBluePalette() {
-      const hue = Math.floor(178 + Math.random() * 62);
-      return {
-        hueDeg: hue - 120,
-        sat: 1.25,
-        bright: 1.08,
-        glow: `hsla(${hue}, 95%, 64%, 0.68)`
-      };
+      return ICE_PRESETS[Math.floor(Math.random() * ICE_PRESETS.length)];
     }
 
     function randomHueShift() {
-      // Tránh góc xoay về lại xanh lá gốc (khoảng -25..+25 deg)
-      const candidates = [35, 65, 95, 135, 175, 210, 245, 285, 320];
-      const hueDeg = candidates[Math.floor(Math.random() * candidates.length)];
-      const glowHue = (120 + hueDeg + 360) % 360;
-      return {
-        hueDeg,
-        sat: 1.2,
-        bright: 1.06,
-        glow: `hsla(${glowHue}, 92%, 64%, 0.65)`
-      };
+      return RANDOM_PRESETS[Math.floor(Math.random() * RANDOM_PRESETS.length)];
     }
 
     const robotImg = new Image();
@@ -389,15 +387,11 @@
         robotCtx.globalCompositeOperation = "source-over";
       }
 
-      const styleCfg = mode === "ice"
+      const cfg = mode === "ice"
         ? randomBluePalette()
-        : (mode === "rock"
-          ? { hueDeg: -95, sat: 1.25, bright: 1.05, glow: PALETTES.rock.glow }
-          : (mode === "lava"
-            ? { hueDeg: -115, sat: 1.35, bright: 1.05, glow: PALETTES.lava.glow }
-            : randomHueShift()));
+        : (MODE_PRESETS[mode] || randomHueShift());
 
-      robotCanvas.style.filter = `hue-rotate(${styleCfg.hueDeg}deg) saturate(${styleCfg.sat}) brightness(${styleCfg.bright}) drop-shadow(0 0 15px ${styleCfg.glow})`;
+      robotCanvas.style.filter = `hue-rotate(${cfg.hueDeg}deg) saturate(${cfg.sat}) brightness(${cfg.bright}) contrast(${cfg.contrast}) drop-shadow(0 0 15px ${cfg.glow})`;
     }
 
     function tintRobot(mode) {

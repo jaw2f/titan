@@ -60,8 +60,8 @@
     #robot-canvas.flip-left { transform: scaleX(-1); }
 
     #robot-hand-hit {
-      position: absolute; top: 56%; left: 61%; width: 84px; height: 84px;
-      margin-left: -42px; margin-top: -42px; border-radius: 50%; z-index: 9;
+      position: absolute; top: 56%; left: 61%; width: 88px; height: 88px;
+      margin-left: -44px; margin-top: -44px; border-radius: 50%; z-index: 9;
       cursor: pointer; background: transparent; border: none; pointer-events: auto;
       transition: left 0.35s cubic-bezier(0.22, 1, 0.36, 1);
     }
@@ -81,7 +81,7 @@
       #ast-orange-wrap { top: 10%; right: 4%; width: 118px; }
       #ast-black-wrap { bottom: 10%; right: 6%; width: 126px; }
       #robot-wrap { top: 58%; left: 44%; width: 205px; }
-      #robot-hand-hit { width: 62px; height: 62px; margin-left: -31px; margin-top: -31px; }
+      #robot-hand-hit { width: 64px; height: 64px; margin-left: -32px; margin-top: -32px; }
     }
   </style>
 </head>
@@ -116,11 +116,7 @@
     function updateScreenShake() {
       if (!shakeState) return;
       const t = (performance.now() - shakeState.startMs) / shakeState.durationMs;
-      if (t >= 1) {
-        shakeState = null;
-        stageEl.style.transform = "";
-        return;
-      }
+      if (t >= 1) { shakeState = null; stageEl.style.transform = ""; return; }
       const damp = (1 - t) * (1 - t);
       const sx = ((Math.random() * 2 - 1) * shakeState.intensity * damp).toFixed(1);
       const sy = ((Math.random() * 2 - 1) * shakeState.intensity * 0.78 * damp).toFixed(1);
@@ -140,7 +136,7 @@
     function spawnComet() {
       if (comet) return;
       const angle = DIAGONAL_ANGLES[Math.floor(Math.random() * 4)] + (Math.random() - 0.5) * 0.14;
-      const speed = 4.2 + Math.random() * 2.4, vx = Math.cos(angle) * speed, vy = Math.sin(angle) * speed;
+      const speed = 1.9 + Math.random() * 1.15, vx = Math.cos(angle) * speed, vy = Math.sin(angle) * speed;
       const x = vx > 0 ? (Math.random() < 0.5 ? Math.random() * W * 0.7 : -40) : (Math.random() < 0.5 ? W * 0.3 + Math.random() * W * 0.7 : W + 40);
       const y = vy > 0 ? -40 : H + 40;
       comet = { x, y, vx, vy, tail: 165, life: 0, maxLife: Math.ceil((Math.max(W, H) + 280) / speed) };
@@ -155,31 +151,47 @@
         const back = Math.random() * 38, spread = (Math.random() - 0.5) * 18;
         frostDust.push({
           x: c.x - ux * back - uy * spread, y: c.y - uy * back + ux * spread,
-          vx: -ux * (0.25 + Math.random() * 0.5) + (Math.random() - 0.5) * 0.65,
-          vy: -uy * (0.25 + Math.random() * 0.5) + (Math.random() - 0.5) * 0.65,
-          r: Math.random() * 2.1 + 0.9, life: 1, decay: Math.random() * 0.018 + 0.012,
+          vx: -ux * (0.18 + Math.random() * 0.35) + (Math.random() - 0.5) * 0.45,
+          vy: -uy * (0.18 + Math.random() * 0.35) + (Math.random() - 0.5) * 0.45,
+          r: Math.random() * 2.1 + 0.9, life: 1, decay: Math.random() * 0.014 + 0.009,
           twinkle: Math.random() * Math.PI * 2, spark: Math.random() < 0.35
         });
       }
     }
 
+    // Đầu sao chổi kiểu Bow Shock Arc (cung xung chấn cong ôm phía trước mũi)
     function drawCometHead(ctx, c, fade) {
-      const outer = ctx.createRadialGradient(c.x, c.y, 1, c.x, c.y, 18);
-      outer.addColorStop(0, `rgba(195, 248, 255, ${0.72 * fade})`);
-      outer.addColorStop(0.55, `rgba(255, 198, 224, ${0.28 * fade})`);
-      outer.addColorStop(1, "rgba(232, 130, 182, 0)");
-      ctx.fillStyle = outer;
-      ctx.beginPath(); ctx.arc(c.x, c.y, 18, 0, Math.PI * 2); ctx.fill();
+      const angle = Math.atan2(c.vy, c.vx);
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(angle);
 
-      const mid = ctx.createRadialGradient(c.x, c.y, 0.5, c.x, c.y, 9.5);
-      mid.addColorStop(0, `rgba(255, 255, 255, ${0.98 * fade})`);
-      mid.addColorStop(0.55, `rgba(126, 240, 255, ${0.82 * fade})`);
-      mid.addColorStop(1, "rgba(64, 188, 255, 0)");
-      ctx.fillStyle = mid;
-      ctx.beginPath(); ctx.arc(c.x, c.y, 9.5, 0, Math.PI * 2); ctx.fill();
+      // Cung xung chấn ngoài (phớt hồng nhạt -> xanh băng)
+      ctx.strokeStyle = `rgba(255, 198, 224, ${0.55 * fade})`;
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(-1, 0, 14.5, -1.08, 1.08);
+      ctx.stroke();
 
-      ctx.fillStyle = `rgba(255, 255, 255, ${fade})`;
-      ctx.beginPath(); ctx.arc(c.x, c.y, 3.3, 0, Math.PI * 2); ctx.fill();
+      // Cung xung chấn sáng chính
+      ctx.strokeStyle = `rgba(175, 248, 255, ${0.95 * fade})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0.5, 0, 9.5, -0.92, 0.92);
+      ctx.stroke();
+
+      // Lõi sáng nhỏ ngay sau cung
+      const core = ctx.createRadialGradient(0, 0, 0.4, 0, 0, 6.5);
+      core.addColorStop(0, `rgba(255, 255, 255, ${fade})`);
+      core.addColorStop(0.65, `rgba(126, 240, 255, ${0.72 * fade})`);
+      core.addColorStop(1, "rgba(64, 188, 255, 0)");
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
     }
 
     function drawComet(ctx, c) {
@@ -362,8 +374,8 @@
       return c;
     })();
 
-    const MAX_PARTICLES = 145, particles = [], shockwaves = [];
-    let tractorBeam = null, blackPullAnim = null;
+    const MAX_PARTICLES = 145, particles = [], shockwaves = [], magneticPulses = [];
+    let tractorBeam = null, blackPullAnim = null, resetPullTimer = null;
 
     function spawnBurst(x, y, type, multiplier = 1) {
       shockwaves.push({
@@ -434,19 +446,33 @@
 
     const getCenter = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
 
+    function drawMagneticPulses(ctx) {
+      for (let i = magneticPulses.length - 1; i >= 0; i--) {
+        const m = magneticPulses[i];
+        m.r += 3.8; m.alpha -= 0.032;
+        if (m.alpha <= 0) { magneticPulses.splice(i, 1); continue; }
+        ctx.save();
+        ctx.globalAlpha = m.alpha;
+        ctx.strokeStyle = "#9ef2ff";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     function drawTractorBeam(ctx) {
       if (!tractorBeam) return;
       const blackEl = document.getElementById("ast-black-wrap"), hand = getCenter(handHit), black = getCenter(blackEl);
       const dx = black.x - hand.x, dy = black.y - hand.y, dist = Math.hypot(dx, dy) || 1;
-      const alpha = Math.sin(Math.min(1, tractorBeam.t) * Math.PI) * 0.85, [r, g, b] = PALETTES.default.rgb;
+      const alpha = Math.sin(Math.min(1, tractorBeam.t) * Math.PI) * 0.88, [r, g, b] = PALETTES.default.rgb;
 
       ctx.save(); ctx.translate(hand.x, hand.y); ctx.rotate(Math.atan2(dy, dx));
       const grad = ctx.createLinearGradient(0, 0, dist, 0);
-      grad.addColorStop(0, `rgba(${r},${g},${b},${alpha * 0.78})`); grad.addColorStop(0.65, `rgba(126,240,255,${alpha * 0.34})`); grad.addColorStop(1, "rgba(126,240,255,0)");
-      ctx.fillStyle = grad; ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(dist, -60); ctx.lineTo(dist, 60); ctx.lineTo(0, 12); ctx.closePath(); ctx.fill();
+      grad.addColorStop(0, `rgba(${r},${g},${b},${alpha * 0.82})`); grad.addColorStop(0.65, `rgba(126,240,255,${alpha * 0.36})`); grad.addColorStop(1, "rgba(126,240,255,0)");
+      ctx.fillStyle = grad; ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(dist, -62); ctx.lineTo(dist, 62); ctx.lineTo(0, 12); ctx.closePath(); ctx.fill();
       for (let i = 0; i < 4; i++) {
         const phase = (tractorBeam.phase + i * 0.25) % 1;
-        ctx.strokeStyle = `rgba(235,250,255,${(1 - phase) * alpha * 0.88})`; ctx.lineWidth = 1.6;
+        ctx.strokeStyle = `rgba(235,250,255,${(1 - phase) * alpha * 0.9})`; ctx.lineWidth = 1.6;
         ctx.beginPath(); ctx.ellipse((1 - phase) * dist, 0, 5, 10 + (1 - phase) * 44, 0, 0, Math.PI * 2); ctx.stroke();
       }
       ctx.restore();
@@ -457,13 +483,18 @@
       const blackEl = document.getElementById("ast-black-wrap");
       const rawT = Math.min(1, (performance.now() - blackPullAnim.startMs) / blackPullAnim.durationMs);
       const easedT = rawT * rawT * (3 - 2 * rawT);
-      blackEl.style.setProperty("--pull-x", `${(blackPullAnim.tx * easedT).toFixed(1)}px`);
-      blackEl.style.setProperty("--pull-y", `${(blackPullAnim.ty * easedT).toFixed(1)}px`);
-      if (tractorBeam) { tractorBeam.t = rawT; tractorBeam.phase = (tractorBeam.phase + 0.032) % 1; }
+      const curX = blackPullAnim.fromX + (blackPullAnim.tx - blackPullAnim.fromX) * easedT;
+      const curY = blackPullAnim.fromY + (blackPullAnim.ty - blackPullAnim.fromY) * easedT;
+      blackEl.style.setProperty("--pull-x", `${curX.toFixed(1)}px`);
+      blackEl.style.setProperty("--pull-y", `${curY.toFixed(1)}px`);
+      if (tractorBeam) { tractorBeam.t = Math.max(tractorBeam.t, rawT); tractorBeam.phase = (tractorBeam.phase + 0.04) % 1; }
       if (rawT >= 1) {
         const c = getCenter(blackEl); blackPullAnim = null; tractorBeam = null;
         blackEl.classList.add("is-hidden-blast"); spawnBurst(c.x, c.y, "lava", 1.35); shakeStage(24, 340);
-        setTimeout(() => { blackEl.style.setProperty("--pull-x", "0px"); blackEl.style.setProperty("--pull-y", "0px"); blackEl.classList.remove("is-pulled", "is-hidden-blast"); }, 420);
+        resetPullTimer = setTimeout(() => {
+          blackEl.style.setProperty("--pull-x", "0px"); blackEl.style.setProperty("--pull-y", "0px");
+          blackEl.classList.remove("is-pulled", "is-hidden-blast");
+        }, 420);
       }
     }
 
@@ -472,6 +503,7 @@
       fxCtx.clearRect(0, 0, W, H);
       updateScreenShake();
       updateBlackPull();
+      drawMagneticPulses(fxCtx);
       drawTractorBeam(fxCtx);
 
       for (let i = shockwaves.length - 1; i >= 0; i--) {
@@ -524,13 +556,27 @@
     startLoops();
 
     handHit.addEventListener("click", (e) => {
-      e.stopPropagation(); if (blackPullAnim) return;
-      const blackEl = document.getElementById("ast-black-wrap"), hand = getCenter(handHit), black = getCenter(blackEl);
-      const dx = hand.x - black.x, dy = hand.y - black.y, dist = Math.hypot(dx, dy) || 1, ratio = Math.max(0, (dist - 52) / dist);
+      e.stopPropagation();
+      if (resetPullTimer) { clearTimeout(resetPullTimer); resetPullTimer = null; }
+      const blackEl = document.getElementById("ast-black-wrap");
+      const hand = getCenter(handHit);
+      const fromX = parseFloat(blackEl.style.getPropertyValue("--pull-x")) || 0;
+      const fromY = parseFloat(blackEl.style.getPropertyValue("--pull-y")) || 0;
+      const black = getCenter(blackEl);
+      const dx = hand.x - black.x, dy = hand.y - black.y, dist = Math.hypot(dx, dy) || 1;
+      const ratio = Math.max(0.18, (dist - 52) / dist);
+
       blackEl.classList.remove("is-hidden-blast");
       blackEl.classList.add("is-pulled");
-      blackPullAnim = { startMs: performance.now(), durationMs: 1350, tx: dx * ratio, ty: dy * ratio };
-      tractorBeam = { t: 0, phase: 0 };
+      blackPullAnim = {
+        startMs: performance.now(),
+        durationMs: 1150,
+        fromX, fromY,
+        tx: fromX + dx * ratio,
+        ty: fromY + dy * ratio
+      };
+      tractorBeam = { t: 0.15, phase: 0 };
+      magneticPulses.push({ x: hand.x, y: hand.y, r: 10, alpha: 0.92 });
       shakeStage(12, 200);
     });
 

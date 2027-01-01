@@ -63,8 +63,6 @@
     #robot-canvas {
       width: 100%; height: auto; display: block; transform: scaleX(1);
       transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), filter 0.35s ease;
-      -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
-      -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
     }
     #robot-canvas.flip-left { transform: scaleX(-1); }
 
@@ -221,7 +219,7 @@
     drawSpace();
 
     // =====================================================
-    // 2. TÁCH NỀN FLOOD-FILL + CHROMA-KEY XANH LÁ + LỌC MẢNH VỤN
+    // 2. TÁCH NỀN FLOOD-FILL + CHROMA-KEY XANH LÁ MỀM
     // =====================================================
     function floodRemoveBg(ctx, w, h, isBg, feather = 1) {
       const img = ctx.getImageData(0, 0, w, h), d = img.data;
@@ -251,37 +249,32 @@
       ctx.putImageData(img, 0, 0);
     }
 
-    function removeGreenScreenKey(ctx, w, h) {
+    function chromaKeyGreenToAlpha(ctx, w, h) {
       const img = ctx.getImageData(0, 0, w, h), d = img.data;
-      const visited = new Uint8Array(w * h), queue = new Int32Array(w * h);
-      let head = 0, tail = 0;
-
-      const isGreenBg = (r, g, b) => (g - Math.max(r, b)) > 36 && g > 70;
-      const push = (x, y) => {
-        if (x < 0 || y < 0 || x >= w || y >= h) return;
-        const idx = y * w + x; if (visited[idx]) return;
-        const p = idx * 4;
-        if (isGreenBg(d[p], d[p + 1], d[p + 2])) { visited[idx] = 1; queue[tail++] = idx; }
-      };
-
-      for (let x = 0; x < w; x++) { push(x, 0); push(x, h - 1); }
-      for (let y = 0; y < h; y++) { push(0, y); push(w - 1, y); }
-      while (head < tail) {
-        const idx = queue[head++], x = idx % w, y = (idx - x) / w;
-        push(x + 1, y); push(x - 1, y); push(x, y + 1); push(x, y - 1);
-      }
-
-      // Xóa nền xanh lá + các lỗ kín xanh lá (như khe giữa 2 chân)
       for (let i = 0; i < w * h; i++) {
         const p = i * 4;
-        const spill = d[p + 1] - Math.max(d[p], d[p + 2]);
-        if (visited[i] || spill > 62) {
+        const r = d[p], g = d[p + 1], b = d[p + 2];
+        const spill = g - Math.max(r, b);
+        const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+
+        if (spill > 95 && luma > 105) {
+          // Nền xanh lá tươi -> trong suốt hoàn toàn
           d[p + 3] = 0;
-        } else if (spill > 24 && d[p + 3] > 0) {
-          // Khử spill xanh lá ở viền nét đen để chuyển sang thang xám trung tính
-          const neutral = Math.min(d[p], d[p + 2]);
-          d[p + 1] = Math.round(neutral + (d[p + 1] - neutral) * 0.25);
-          d[p + 3] = Math.round(d[p + 3] * Math.max(0.2, 1 - (spill - 24) / 55));
+        } else if (spill > 45) {
+          // Viền xanh lá -> khử spill & giảm alpha mềm
+          const t = Math.min(1, (spill - 45) / 50);
+          const gray = Math.min(r, b);
+          d[p] = gray;
+          d[p + 1] = Math.round(gray + (g - gray) * 0.2);
+          d[p + 2] = gray;
+          d[p + 3] = Math.round(255 * (1 - t * 0.88));
+        } else {
+          // Nét mực đen & mảng tối của robot -> giữ nguyên độ nét
+          const gray = Math.round(0.3 * r + 0.59 * g + 0.11 * b);
+          d[p] = gray;
+          d[p + 1] = gray;
+          d[p + 2] = gray;
+          d[p + 3] = 255;
         }
       }
       ctx.putImageData(img, 0, 0);
@@ -310,7 +303,7 @@
     }
 
     // =====================================================
-    // 3. TÔ MÀU ROBOT (MÀU XANH RANDOM KHI CHỌN ICE)
+    // 3. TÔ MÀU ROBOT (KHÔNG NỀN, MÀU XANH RANDOM)
     // =====================================================
     const robotCanvas = document.getElementById("robot-canvas"), robotCtx = robotCanvas.getContext("2d");
     const handHit = document.getElementById("robot-hand-hit");
@@ -326,50 +319,43 @@
     ];
 
     const PALETTES = {
-      default: { base: "#f3d8be", highlight: "#fff8eb", glow: "rgba(218, 152, 102, 0.55)", alpha: 1 },
-      ice:     { base: "#47c7f5", highlight: "#d8f9ff", glow: "rgba(126, 240, 255, 0.65)", alpha: 1 },
-      rock:    { base: "#d67a36", highlight: "#ffd29b", glow: "rgba(255, 185, 92, 0.62)", alpha: 1 },
-      lava:    { base: "#4e231c", highlight: "#ff7a24", glow: "rgba(255, 95, 35, 0.68)", alpha: 1 }
+      default: { tint: "rgba(243, 216, 190, 0.45)", glow: "rgba(218, 152, 102, 0.55)" },
+      rock:    { tint: "rgba(214, 122, 54, 0.55)",  glow: "rgba(255, 185, 92, 0.62)" },
+      lava:    { tint: "rgba(255, 95, 35, 0.58)",   glow: "rgba(255, 95, 35, 0.68)" }
     };
 
     function randomBluePalette() {
-      const hue = Math.floor(178 + Math.random() * 62); // 178..240 (ngọc -> xanh dương -> chàm nhạt)
-      const sat = Math.floor(72 + Math.random() * 24);
-      const light = Math.floor(50 + Math.random() * 18);
+      const hue = Math.floor(178 + Math.random() * 62); // ngọc -> xanh dương -> chàm nhạt
+      const sat = Math.floor(75 + Math.random() * 22);
+      const light = Math.floor(52 + Math.random() * 16);
       return {
-        base: `hsl(${hue}, ${sat}%, ${light}%)`,
-        highlight: `hsl(${hue}, 100%, 88%)`,
-        glow: `hsla(${hue}, 95%, 64%, 0.68)`,
-        alpha: 1
+        tint: `hsla(${hue}, ${sat}%, ${light}%, 0.58)`,
+        glow: `hsla(${hue}, 95%, 64%, 0.68)`
       };
     }
 
     const robotImg = new Image();
     robotImg.src = "robot-green-screen.png";
     robotImg.onload = () => {
-      // Cắt robot chính ở nửa trên (bỏ phần thân dưới)
       const sx = Math.round(robotImg.width * 0.04), sy = Math.round(robotImg.height * 0.09);
       const sw = Math.round(robotImg.width * 0.92), sh = Math.round(robotImg.height * 0.57);
       robotCanvas.width = robotShadeCanvas.width = robotMaskCanvas.width = sw;
       robotCanvas.height = robotShadeCanvas.height = robotMaskCanvas.height = sh;
 
       robotShadeCtx.drawImage(robotImg, sx, sy, sw, sh, 0, 0, sw, sh);
-      removeGreenScreenKey(robotShadeCtx, sw, sh);
+      chromaKeyGreenToAlpha(robotShadeCtx, sw, sh);
       keepLargestComponent(robotShadeCtx, sw, sh);
 
       const shadeImg = robotShadeCtx.getImageData(0, 0, sw, sh);
       const maskImg = robotMaskCtx.createImageData(sw, sh);
       for (let i = 0; i < sw * sh; i++) {
-        const a = shadeImg.data[i * 4 + 3];
         maskImg.data[i * 4] = 255;
         maskImg.data[i * 4 + 1] = 255;
         maskImg.data[i * 4 + 2] = 255;
-        maskImg.data[i * 4 + 3] = a;
+        maskImg.data[i * 4 + 3] = shadeImg.data[i * 4 + 3];
       }
       robotMaskCtx.putImageData(maskImg, 0, 0);
 
-      const maskUrl = robotMaskCanvas.toDataURL("image/png");
-      robotCanvas.style.webkitMaskImage = robotCanvas.style.maskImage = `url(${maskUrl})`;
       applyRobotColor("default");
     };
 
@@ -379,15 +365,15 @@
       const pal = mode === "ice" ? randomBluePalette() : (PALETTES[mode] || PALETTES.default);
 
       robotCtx.clearRect(0, 0, w, h);
-      robotCtx.globalAlpha = pal.alpha; robotCtx.globalCompositeOperation = "source-over";
+      // Vẽ nét mực đen & vùng tối gốc (đã tách nền xanh lá)
+      robotCtx.globalCompositeOperation = "source-over";
       robotCtx.drawImage(robotShadeCanvas, 0, 0);
-      robotCtx.globalCompositeOperation = mode === "lava" ? "color-dodge" : "multiply";
-      robotCtx.fillStyle = pal.base; robotCtx.fillRect(0, 0, w, h);
-      robotCtx.globalCompositeOperation = "lighter"; robotCtx.fillStyle = pal.highlight;
-      robotCtx.globalAlpha = mode === "default" ? 0.22 : (mode === "lava" ? 0.24 : 0.16);
+      // Tô màu lên các vùng đang có alpha (không tạo nền ở vùng trong suốt)
+      robotCtx.globalCompositeOperation = "source-atop";
+      robotCtx.fillStyle = pal.tint;
       robotCtx.fillRect(0, 0, w, h);
+      // Khóa chặt theo mask để viền & khe giữa 2 chân luôn trong suốt
       robotCtx.globalCompositeOperation = "destination-in";
-      robotCtx.globalAlpha = 1;
       robotCtx.drawImage(robotMaskCanvas, 0, 0);
       robotCtx.globalCompositeOperation = "source-over";
       robotCanvas.style.filter = `drop-shadow(0 0 15px ${pal.glow})`;

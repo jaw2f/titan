@@ -54,18 +54,15 @@
     }
     #ast-black-wrap.is-hidden-blast { opacity: 0; transition: opacity 0.12s ease-out; }
 
-    /* Robot + phát sáng toàn thân */
+    /* Robot */
     #robot-wrap {
       position: absolute; top: 53%; left: 47%; transform: translate(-50%, -50%);
       width: min(35vw, 310px); z-index: 4;
       animation: floatRobot 5.2s ease-in-out infinite; pointer-events: none;
-      --robot-glow: rgba(110, 232, 255, 0.72);
-      --robot-glow-soft: rgba(110, 232, 255, 0.34);
     }
     #robot-canvas {
       width: 100%; height: auto; display: block; transform: scaleX(1);
-      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-      animation: robotGlowPulse 2.8s ease-in-out infinite;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), filter 0.35s ease;
     }
     #robot-canvas.flip-left { transform: scaleX(-1); }
 
@@ -77,19 +74,6 @@
     }
     #robot-hand-hit.hand-left { left: 33%; }
 
-    @keyframes robotGlowPulse {
-      0%, 100% {
-        filter:
-          drop-shadow(0 0 10px var(--robot-glow))
-          drop-shadow(0 0 24px var(--robot-glow-soft));
-      }
-      50% {
-        filter:
-          drop-shadow(0 0 16px var(--robot-glow))
-          drop-shadow(0 0 38px var(--robot-glow-soft))
-          brightness(1.08);
-      }
-    }
     @keyframes blastShake {
       0%, 100% { transform: translate3d(0, 0, 0); }
       20% { transform: translate3d(-8px, 5px, 0); }
@@ -314,17 +298,14 @@
     }
 
     // =====================================================
-    // 3. RANDOM MÀU ĐẸP + PHÁT SÁNG TOÀN THÂN ROBOT
+    // 3. MÀU ROBOT KHỚP 3 THIÊN THẠCH (KHÔNG RANDOM)
     // =====================================================
-    const robotWrap = document.getElementById("robot-wrap");
     const robotCanvas = document.getElementById("robot-canvas"), robotCtx = robotCanvas.getContext("2d");
     const handHit = document.getElementById("robot-hand-hit");
     const robotShadeCanvas = document.createElement("canvas"), robotShadeCtx = robotShadeCanvas.getContext("2d");
     const robotMaskCanvas = document.createElement("canvas"), robotMaskCtx = robotMaskCanvas.getContext("2d");
-    const robotInkCanvas = document.createElement("canvas"), robotInkCtx = robotInkCanvas.getContext("2d");
     let robotFallbackReady = false;
     let robotCropRect = { sx: 0, sy: 0, sw: 1, sh: 1 };
-    let lastHue = -1;
 
     const TRACTOR_COLORS = [
       [110, 232, 255],
@@ -334,20 +315,13 @@
       [126, 255, 194]
     ];
 
-    // Dải màu tươi, trong, tránh vùng xỉn/rêu (75..155)
-    const CURATED_HUES = [195, 212, 232, 268, 298, 336, 12, 28, 44, 172];
-
-    function pickPrettyRandomPalette() {
-      const candidates = CURATED_HUES.filter((h) => h !== lastHue);
-      const hue = candidates[Math.floor(Math.random() * candidates.length)];
-      lastHue = hue;
-      return {
-        base: `hsl(${hue}, 82%, 62%)`,
-        highlight: `hsl(${hue}, 96%, 82%)`,
-        glow: `hsla(${hue}, 95%, 64%, 0.78)`,
-        glowSoft: `hsla(${hue}, 92%, 58%, 0.36)`
-      };
-    }
+    // Bảng màu khớp trực tiếp với hào quang & chất liệu của 3 thiên thạch
+    const ASTEROID_ROBOT_PALETTES = {
+      default: { tint: "rgba(218, 234, 255, 0.22)", hueDeg: 68,   sat: 0.78, bright: 1.04, glow: "rgba(165, 215, 255, 0.55)" },
+      ice:     { tint: "rgba(92, 216, 255, 0.34)",  hueDeg: 66,   sat: 1.12, bright: 1.08, glow: "rgba(62, 198, 255, 0.72)" },
+      rock:    { tint: "rgba(242, 158, 74, 0.34)",  hueDeg: -92,  sat: 1.08, bright: 1.04, glow: "rgba(255, 168, 66, 0.68)" },
+      lava:    { tint: "rgba(255, 92, 28, 0.38)",   hueDeg: -116, sat: 1.24, bright: 1.02, glow: "rgba(255, 84, 24, 0.74)" }
+    };
 
     const robotImg = new Image();
     robotImg.src = "robot-green-screen.png";
@@ -355,7 +329,7 @@
       const sx = Math.round(robotImg.width * 0.04), sy = Math.round(robotImg.height * 0.09);
       const sw = Math.round(robotImg.width * 0.92), sh = Math.round(robotImg.height * 0.57);
       robotCropRect = { sx, sy, sw, sh };
-      robotCanvas.width = robotShadeCanvas.width = robotMaskCanvas.width = robotInkCanvas.width = sw;
+      robotCanvas.width = robotShadeCanvas.width = robotMaskCanvas.width = sw;
       robotCanvas.height = robotShadeCanvas.height = robotMaskCanvas.height = sh;
 
       robotShadeCtx.drawImage(robotImg, sx, sy, sw, sh, 0, 0, sw, sh);
@@ -365,80 +339,50 @@
 
         const shadeImg = robotShadeCtx.getImageData(0, 0, sw, sh);
         const maskImg = robotMaskCtx.createImageData(sw, sh);
-        const inkImg = robotInkCtx.createImageData(sw, sh);
-
         for (let i = 0; i < sw * sh; i++) {
-          const p = i * 4;
-          const a = shadeImg.data[p + 3];
-          maskImg.data[p] = maskImg.data[p + 1] = maskImg.data[p + 2] = 255;
-          maskImg.data[p + 3] = a;
-
-          // Tách nét mực & bóng đổ không bị đen kịt: nâng mức tối tối thiểu lên ~92
-          const r = shadeImg.data[p], g = shadeImg.data[p + 1], b = shadeImg.data[p + 2];
-          const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-          const ink = a > 0 ? Math.max(92, Math.min(255, Math.round(80 + luma * 0.72))) : 255;
-          inkImg.data[p] = inkImg.data[p + 1] = inkImg.data[p + 2] = ink;
-          inkImg.data[p + 3] = a;
+          maskImg.data[i * 4] = 255;
+          maskImg.data[i * 4 + 1] = 255;
+          maskImg.data[i * 4 + 2] = 255;
+          maskImg.data[i * 4 + 3] = shadeImg.data[i * 4 + 3];
         }
         robotMaskCtx.putImageData(maskImg, 0, 0);
-        robotInkCtx.putImageData(inkImg, 0, 0);
         robotFallbackReady = false;
       } catch (_) {
         robotFallbackReady = true;
       }
-      renderRobotRandomColor();
+      applyRobotColor("default");
     };
 
-    function renderRobotRandomColor() {
+    function applyRobotColor(mode) {
       if (!robotCanvas.width) return;
       const w = robotCanvas.width, h = robotCanvas.height;
-      const pal = pickPrettyRandomPalette();
+      const pal = ASTEROID_ROBOT_PALETTES[mode] || ASTEROID_ROBOT_PALETTES.default;
 
       robotCtx.clearRect(0, 0, w, h);
       if (robotFallbackReady) {
         robotCtx.drawImage(robotImg, robotCropRect.sx, robotCropRect.sy, robotCropRect.sw, robotCropRect.sh, 0, 0, w, h);
         robotCtx.globalCompositeOperation = "source-atop";
-        robotCtx.fillStyle = pal.base;
-        robotCtx.globalAlpha = 0.55;
+        robotCtx.fillStyle = pal.tint;
         robotCtx.fillRect(0, 0, w, h);
-        robotCtx.globalAlpha = 1;
         robotCtx.globalCompositeOperation = "source-over";
       } else {
-        // 1. Vẽ lớp màu đẹp lên toàn bộ silhouette
         robotCtx.globalCompositeOperation = "source-over";
-        robotCtx.drawImage(robotMaskCanvas, 0, 0);
-        robotCtx.globalCompositeOperation = "source-in";
-        robotCtx.fillStyle = pal.base;
-        robotCtx.fillRect(0, 0, w, h);
-
-        // 2. Thêm highlight sáng nhẹ ở phần trên/trung tâm robot
-        const grad = robotCtx.createLinearGradient(0, 0, 0, h);
-        grad.addColorStop(0, pal.highlight);
-        grad.addColorStop(0.55, "rgba(255,255,255,0)");
-        grad.addColorStop(1, "rgba(0,0,0,0.14)");
+        robotCtx.drawImage(robotShadeCanvas, 0, 0);
         robotCtx.globalCompositeOperation = "source-atop";
-        robotCtx.fillStyle = grad;
+        robotCtx.fillStyle = pal.tint;
         robotCtx.fillRect(0, 0, w, h);
-
-        // 3. Nhân nét mực trung tính (giữ chi tiết, không tối thui, không xanh lá)
-        robotCtx.globalCompositeOperation = "multiply";
-        robotCtx.drawImage(robotInkCanvas, 0, 0);
-
-        // 4. Khóa chặt theo mask để nền & khe giữa 2 chân trong suốt
         robotCtx.globalCompositeOperation = "destination-in";
         robotCtx.drawImage(robotMaskCanvas, 0, 0);
         robotCtx.globalCompositeOperation = "source-over";
       }
 
-      robotWrap.style.setProperty("--robot-glow", pal.glow);
-      robotWrap.style.setProperty("--robot-glow-soft", pal.glowSoft);
+      robotCanvas.style.filter = `hue-rotate(${pal.hueDeg}deg) saturate(${pal.sat}) brightness(${pal.bright}) drop-shadow(0 0 15px ${pal.glow})`;
     }
 
-    function updateRobotOnAsteroidClick(mode) {
+    function tintRobot(mode) {
       const flipped = mode === "ice";
-      robotCanvas.classList.toggle("flip-left", flipped);
-      handHit.classList.toggle("hand-left", flipped);
-      renderRobotRandomColor();
+      robotCanvas.classList.toggle("flip-left", flipped); handHit.classList.toggle("hand-left", flipped);
+      applyRobotColor(mode);
     }
 
     // =====================================================
@@ -674,7 +618,7 @@
         const c = getCenter(wrap);
         triggerBlastShake();
         spawnBurst(c.x, c.y, mode);
-        updateRobotOnAsteroidClick(mode);
+        tintRobot(mode);
       });
     });
   </script>

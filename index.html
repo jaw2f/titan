@@ -179,7 +179,6 @@
 
       emitFrostDust(c, ux, uy);
 
-      // 1 đuôi chính 2 màu (xanh ngọc -> hồng nhạt -> trong suốt)
       const tailGrad = ctx.createLinearGradient(c.x, c.y, tx, ty);
       tailGrad.addColorStop(0, `rgba(180, 246, 255, ${0.95 * fade})`);
       tailGrad.addColorStop(0.28, `rgba(126, 240, 255, ${0.68 * fade})`);
@@ -190,7 +189,6 @@
       ctx.lineCap = "round";
       ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(tx, ty); ctx.stroke();
 
-      // Đầu sao chổi: hào quang sương mềm hòa vào đuôi (không tạo dáng mũi tên/rocket)
       ctx.save();
       ctx.translate(c.x, c.y);
       ctx.rotate(angle);
@@ -223,7 +221,7 @@
     drawSpace();
 
     // =====================================================
-    // 2. TÁCH NỀN FLOOD-FILL + LỖ KÍN GIỮA 2 CHÂN + LỌC MẢNH VỤN
+    // 2. TÁCH NỀN FLOOD-FILL + LỖ KÍN GIỮA 2 CHÂN AN TOÀN
     // =====================================================
     function floodRemoveBg(ctx, w, h, isBg, feather = 1) {
       const img = ctx.getImageData(0, 0, w, h), d = img.data;
@@ -255,42 +253,52 @@
 
     function clearEnclosedLegGap(ctx, w, h) {
       const img = ctx.getImageData(0, 0, w, h), d = img.data;
-      const visited = new Uint8Array(w * h), queue = new Int32Array(w * h);
+      const minX = Math.round(w * 0.34), maxX = Math.round(w * 0.66);
+      const minY = Math.round(h * 0.60), maxY = Math.round(h * 0.96);
+      const boxW = maxX - minX + 1, boxH = maxY - minY + 1;
+      const visited = new Uint8Array(boxW * boxH), queue = new Int32Array(boxW * boxH);
       let head = 0, tail = 0;
-      const isGapBg = (r, g, b) => {
+
+      const isGapPixel = (x, y) => {
+        const p = (y * w + x) * 4;
+        if (d[p + 3] < 20) return true;
+        const r = d[p], g = d[p + 1], b = d[p + 2];
         const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-        const maxCh = Math.max(r, g, b), minCh = Math.min(r, g, b);
-        const lowSat = (maxCh - minCh) < 42;
-        return luma > 138 || (lowSat && luma > 96) || (r < 48 && g < 54 && b < 78);
+        const sat = Math.max(r, g, b) - Math.min(r, g, b);
+        return luma > 165 || (sat < 26 && luma > 125);
       };
-      const seed = (x, y) => {
-        if (x < 0 || y < 0 || x >= w || y >= h) return;
-        const idx = y * w + x; if (visited[idx]) return;
-        const p = idx * 4;
-        if (d[p + 3] > 0 && isGapBg(d[p], d[p + 1], d[p + 2])) { visited[idx] = 1; queue[tail++] = idx; }
-      };
-      // Hạt giống vùng giữa 2 chân (vùng háng kín)
-      const cx = Math.round(w * 0.5), yStart = Math.round(h * 0.66), yEnd = Math.round(h * 0.92);
-      for (let y = yStart; y <= yEnd; y += 2) {
-        for (let dx = -Math.round(w * 0.08); dx <= Math.round(w * 0.08); dx += 2) seed(cx + dx, y);
-      }
+
+      const seedX = Math.round(w * 0.5), seedY = Math.round(h * 0.78);
+      if (!isGapPixel(seedX, seedY)) return;
+      visited[(seedY - minY) * boxW + (seedX - minX)] = 1;
+      queue[tail++] = (seedY - minY) * boxW + (seedX - minX);
+
+      let touchesBoxBorder = false;
       while (head < tail) {
-        const idx = queue[head++], x = idx % w, y = (idx - x) / w;
-        const push = (nx, ny) => {
-          if (nx < 0 || ny < 0 || nx >= w || ny >= h) return;
-          const nIdx = ny * w + nx; if (visited[nIdx]) return;
-          const p = nIdx * 4;
-          if (d[p + 3] > 0 && isGapBg(d[p], d[p + 1], d[p + 2])) { visited[nIdx] = 1; queue[tail++] = nIdx; }
-        };
-        push(x + 1, y); push(x - 1, y); push(x, y + 1); push(x, y - 1);
+        const cur = queue[head++];
+        const lx = cur % boxW, ly = (cur - lx) / boxW;
+        const x = minX + lx, y = minY + ly;
+        if (lx === 0 || lx === boxW - 1 || ly === 0 || ly === boxH - 1) touchesBoxBorder = true;
+        const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        for (const [dx, dy] of dirs) {
+          const nlx = lx + dx, nly = ly + dy;
+          if (nlx < 0 || nlx >= boxW || nly < 0 || nly >= boxH) continue;
+          const nIdx = nly * boxW + nlx;
+          if (visited[nIdx]) continue;
+          if (isGapPixel(minX + nlx, minY + nly)) {
+            visited[nIdx] = 1;
+            queue[tail++] = nIdx;
+          }
+        }
       }
-      for (let i = 0; i < w * h; i++) if (visited[i]) d[i * 4 + 3] = 0;
-      for (let y = yStart - 4; y < h - 1; y++) {
-        if (y < 1) continue;
-        for (let x = 1; x < w - 1; x++) {
-          const i = y * w + x;
-          if (d[i * 4 + 3] && (!d[(i - 1) * 4 + 3] || !d[(i + 1) * 4 + 3] || !d[(i - w) * 4 + 3] || !d[(i + w) * 4 + 3])) {
-            d[i * 4 + 3] = Math.round(d[i * 4 + 3] * 0.65);
+
+      if (touchesBoxBorder || tail < 40) return;
+
+      for (let ly = 0; ly < boxH; ly++) {
+        for (let lx = 0; lx < boxW; lx++) {
+          if (visited[ly * boxW + lx]) {
+            const p = ((minY + ly) * w + (minX + lx)) * 4;
+            d[p + 3] = 0;
           }
         }
       }

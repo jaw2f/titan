@@ -9,16 +9,19 @@
 
     body {
       background: radial-gradient(circle at 50% 45%, #0c1430 0%, #050814 72%, #020308 100%);
-      overflow: hidden; height: 100vh; width: 100vw;
-      font-family: system-ui, -apple-system, sans-serif; color: #fff;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #fff;
     }
 
     #spaceCanvas, #fxCanvas { position: fixed; inset: 0; pointer-events: none; }
     #spaceCanvas { z-index: 1; }
     #fxCanvas { z-index: 6; }
     #stage { position: relative; width: 100%; height: 100%; z-index: 2; }
-    #stage.is-shaking { animation: stageShake var(--shake-dur, 0.19s) ease-out; }
 
+    /* Thiên thạch + hào quang cố định */
     .asteroid-wrap { position: absolute; cursor: pointer; z-index: 3; transition: transform 0.14s ease; }
     .asteroid-wrap:active { transform: scale(0.93) !important; }
 
@@ -30,7 +33,7 @@
     .aura-orange { background: radial-gradient(circle, rgba(255, 228, 138, 0.7) 0%, rgba(255, 145, 38, 0.36) 54%, rgba(225, 75, 0, 0) 80%); }
     .aura-black { background: radial-gradient(circle, rgba(255, 190, 95, 0.72) 0%, rgba(245, 88, 18, 0.4) 54%, rgba(175, 20, 0, 0) 80%); }
 
-    .asteroid, #robot-canvas {
+    .asteroid {
       position: relative; z-index: 2; width: 100%; height: auto; display: block;
       -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
       -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
@@ -44,42 +47,30 @@
       animation: none; z-index: 5;
       transform: translate3d(var(--pull-x, 0px), var(--pull-y, 0px), 0) scale(0.84);
     }
-    #ast-black-wrap.is-pulled .aura-black {
-      animation: auraPullPulse 0.32s ease-in-out infinite;
-    }
     #ast-black-wrap.is-hidden-blast { opacity: 0; transition: opacity 0.12s ease-out; }
 
+    /* Robot */
     #robot-wrap {
       position: absolute; top: 53%; left: 47%; transform: translate(-50%, -50%);
       width: min(35vw, 310px); z-index: 4;
       animation: floatRobot 5.2s ease-in-out infinite; pointer-events: none;
     }
     #robot-canvas {
-      transform: scaleX(1);
+      width: 100%; height: auto; display: block; transform: scaleX(1);
       transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), filter 0.35s ease;
+      -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
+      -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
     }
     #robot-canvas.flip-left { transform: scaleX(-1); }
 
     #robot-hand-hit {
-      position: absolute; top: 56%; left: 61%; width: 78px; height: 78px;
-      margin-left: -39px; margin-top: -39px; border-radius: 50%; z-index: 8;
+      position: absolute; top: 56%; left: 61%; width: 74px; height: 74px;
+      margin-left: -37px; margin-top: -37px; border-radius: 50%; z-index: 7;
       cursor: pointer; background: transparent; border: none; pointer-events: auto;
       transition: left 0.35s cubic-bezier(0.22, 1, 0.36, 1);
     }
     #robot-hand-hit.hand-left { left: 33%; }
 
-    @keyframes stageShake {
-      0%   { transform: translate3d(0, 0, 0); }
-      18%  { transform: translate3d(calc(var(--shake-x, 12px) * -1), calc(var(--shake-y, 8px) * 0.8), 0); }
-      38%  { transform: translate3d(var(--shake-x, 12px), calc(var(--shake-y, 8px) * -0.9), 0); }
-      60%  { transform: translate3d(calc(var(--shake-x, 12px) * -0.7), calc(var(--shake-y, 8px) * -0.5), 0); }
-      80%  { transform: translate3d(calc(var(--shake-x, 12px) * 0.45), calc(var(--shake-y, 8px) * 0.4), 0); }
-      100% { transform: translate3d(0, 0, 0); }
-    }
-    @keyframes auraPullPulse {
-      0%, 100% { inset: -8%; opacity: 0.78; filter: blur(10px); }
-      50% { inset: -18%; opacity: 1; filter: blur(15px); }
-    }
     @keyframes floatRobot { 0%, 100% { transform: translate(-50%, -50%) rotate(-1.2deg); } 50% { transform: translate(-50%, calc(-50% - 14px)) rotate(1.2deg); } }
     @keyframes floatA { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-13px) rotate(3deg); } }
     @keyframes floatB { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(12px) rotate(-4deg); } }
@@ -90,7 +81,7 @@
       #ast-orange-wrap { top: 10%; right: 4%; width: 118px; }
       #ast-black-wrap { bottom: 10%; right: 6%; width: 126px; }
       #robot-wrap { top: 58%; left: 44%; width: 205px; }
-      #robot-hand-hit { width: 58px; height: 58px; margin-left: -29px; margin-top: -29px; }
+      #robot-hand-hit { width: 54px; height: 54px; margin-left: -27px; margin-top: -27px; }
     }
   </style>
 </head>
@@ -111,21 +102,14 @@
   <canvas id="fxCanvas"></canvas>
 
   <script>
-    const stageEl = document.getElementById("stage");
+    // =====================================================
+    // 1. NỀN SAO + SAO CHỔI 2 MÀU (4 ĐƯỜNG CHÉO)
+    // =====================================================
     const spaceCanvas = document.getElementById("spaceCanvas"), sCtx = spaceCanvas.getContext("2d");
     const fxCanvas = document.getElementById("fxCanvas"), fxCtx = fxCanvas.getContext("2d");
     let W = window.innerWidth, H = window.innerHeight;
-    const resize = () => { W = window.innerWidth; H = window.innerHeight; spaceCanvas.width = fxCanvas.width = W; spaceCanvas.height = fxCanvas.height = H; };
+    function resize() { W = window.innerWidth; H = window.innerHeight; spaceCanvas.width = fxCanvas.width = W; spaceCanvas.height = fxCanvas.height = H; }
     window.addEventListener("resize", resize); resize();
-
-    function shakeStage(intensity = 12, durationMs = 190) {
-      stageEl.style.setProperty("--shake-x", `${intensity}px`);
-      stageEl.style.setProperty("--shake-y", `${Math.round(intensity * 0.68)}px`);
-      stageEl.style.setProperty("--shake-dur", `${durationMs}ms`);
-      stageEl.classList.remove("is-shaking");
-      void stageEl.offsetWidth;
-      stageEl.classList.add("is-shaking");
-    }
 
     const stars = Array.from({ length: 140 }, () => ({
       x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.35 + 0.3,
@@ -144,29 +128,34 @@
       comet = { x, y, vx, vy, tail: 165, life: 0, maxLife: Math.ceil((Math.max(W, H) + 280) / speed) };
     }
     setTimeout(spawnComet, 2400);
-    setInterval(() => { if (!document.hidden && Math.random() < 0.78) spawnComet(); }, 5200);
+    setInterval(() => { if (Math.random() < 0.78) spawnComet(); }, 5200);
 
     function drawComet(ctx, c) {
-      const n = Math.hypot(c.vx, c.vy) || 1, ux = c.vx / n, uy = c.vy / n;
-      const tx = c.x - ux * c.tail, ty = c.y - uy * c.tail, fade = Math.min(1, (c.maxLife - c.life) / 25);
+      const n = Math.hypot(c.vx, c.vy) || 1;
+      const ux = c.vx / n, uy = c.vy / n;
+      const tx = c.x - ux * c.tail, ty = c.y - uy * c.tail;
+      const fade = Math.min(1, (c.maxLife - c.life) / 25);
 
+      // Đuôi 1: xanh ngọc
       const ionGrad = ctx.createLinearGradient(c.x, c.y, tx, ty);
-      ionGrad.addColorStop(0, `rgba(126, 240, 255, ${0.9 * fade})`); ionGrad.addColorStop(1, "rgba(40, 160, 255, 0)");
+      ionGrad.addColorStop(0, `rgba(126, 240, 255, ${0.9 * fade})`);
+      ionGrad.addColorStop(1, "rgba(40, 160, 255, 0)");
       ctx.strokeStyle = ionGrad; ctx.lineWidth = 3.2; ctx.lineCap = "round";
       ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(tx, ty); ctx.stroke();
 
-      const angle2 = Math.atan2(uy, ux) + Math.PI + 0.11;
-      const dx2 = Math.cos(angle2) * c.tail * 0.85, dy2 = Math.sin(angle2) * c.tail * 0.85;
+      // Đuôi 2: hồng nhạt lệch nhẹ góc
+      const spread = 0.11;
+      const baseAngle = Math.atan2(uy, ux) + Math.PI + spread;
+      const dx2 = Math.cos(baseAngle) * c.tail * 0.85;
+      const dy2 = Math.sin(baseAngle) * c.tail * 0.85;
       const pinkGrad = ctx.createLinearGradient(c.x, c.y, c.x + dx2, c.y + dy2);
-      pinkGrad.addColorStop(0, `rgba(255, 198, 224, ${0.72 * fade})`); pinkGrad.addColorStop(1, "rgba(232, 130, 182, 0)");
+      pinkGrad.addColorStop(0, `rgba(255, 198, 224, ${0.72 * fade})`);
+      pinkGrad.addColorStop(1, "rgba(232, 130, 182, 0)");
       ctx.strokeStyle = pinkGrad; ctx.lineWidth = 6.2;
       ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x + dx2, c.y + dy2); ctx.stroke();
     }
 
-    let spaceRafId = null, fxRafId = null, hiddenAt = null;
-
     function drawSpace() {
-      if (document.hidden) { spaceRafId = null; return; }
       sCtx.clearRect(0, 0, W, H);
       for (const st of stars) {
         st.a += st.da; if (st.a <= 0.12 || st.a >= 0.82) st.da *= -1;
@@ -178,10 +167,14 @@
         drawComet(sCtx, comet);
         if (comet.life >= comet.maxLife) comet = null;
       }
-      spaceRafId = requestAnimationFrame(drawSpace);
+      requestAnimationFrame(drawSpace);
     }
+    drawSpace();
 
-    function floodRemoveBg(ctx, w, h, isBg) {
+    // =====================================================
+    // 2. TÁCH NỀN FLOOD-FILL + FEATHER + LỌC MẢNH VỤN
+    // =====================================================
+    function floodRemoveBg(ctx, w, h, isBg, feather = 1) {
       const img = ctx.getImageData(0, 0, w, h), d = img.data;
       const visited = new Uint8Array(w * h), queue = new Int32Array(w * h);
       let head = 0, tail = 0;
@@ -198,11 +191,13 @@
         push(x + 1, y); push(x - 1, y); push(x, y + 1); push(x, y - 1);
       }
       for (let i = 0; i < w * h; i++) if (visited[i]) d[i * 4 + 3] = 0;
-      const alpha = new Uint8Array(w * h);
-      for (let i = 0; i < w * h; i++) alpha[i] = d[i * 4 + 3];
-      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
-        const i = y * w + x;
-        if (alpha[i] && (!alpha[i - 1] || !alpha[i + 1] || !alpha[i - w] || !alpha[i + w])) d[i * 4 + 3] = Math.round(alpha[i] * 0.65);
+      if (feather > 0) {
+        const alpha = new Uint8Array(w * h);
+        for (let i = 0; i < w * h; i++) alpha[i] = d[i * 4 + 3];
+        for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+          const i = y * w + x;
+          if (alpha[i] && (!alpha[i - 1] || !alpha[i + 1] || !alpha[i - w] || !alpha[i + w])) d[i * 4 + 3] = Math.round(alpha[i] * 0.65);
+        }
       }
       ctx.putImageData(img, 0, 0);
     }
@@ -229,15 +224,20 @@
       ctx.putImageData(img, 0, 0);
     }
 
+    // =====================================================
+    // 3. TÔ MÀU ROBOT CỐ ĐỊNH THEO ẢNH MẪU (KHÔNG RANDOM)
+    // =====================================================
     const robotCanvas = document.getElementById("robot-canvas"), robotCtx = robotCanvas.getContext("2d");
     const handHit = document.getElementById("robot-hand-hit");
     const robotShadeCanvas = document.createElement("canvas"), robotShadeCtx = robotShadeCanvas.getContext("2d");
 
+    const defaultRgb = [214, 156, 112];
+
     const PALETTES = {
-      default: { base: "#f3d8be", highlight: "#fff8eb", glow: "rgba(218, 152, 102, 0.55)", hlAlpha: 0.22, rgb: [214, 156, 112] },
-      ice:     { base: "#47c7f5", highlight: "#d8f9ff", glow: "rgba(126, 240, 255, 0.65)", hlAlpha: 0.14 },
-      rock:    { base: "#d67a36", highlight: "#ffd29b", glow: "rgba(255, 185, 92, 0.62)", hlAlpha: 0.14 },
-      lava:    { base: "#4e231c", highlight: "#ff7a24", glow: "rgba(255, 95, 35, 0.68)", hlAlpha: 0.24 }
+      default: { base: "#f3d8be", highlight: "#fff8eb", glow: "rgba(218, 152, 102, 0.55)", alpha: 1 },
+      ice:     { base: "#47c7f5", highlight: "#d8f9ff", glow: "rgba(126, 240, 255, 0.65)", alpha: 1 },
+      rock:    { base: "#d67a36", highlight: "#ffd29b", glow: "rgba(255, 185, 92, 0.62)", alpha: 1 },
+      lava:    { base: "#4e231c", highlight: "#ff7a24", glow: "rgba(255, 95, 35, 0.68)", alpha: 1 }
     };
 
     const robotImg = new Image();
@@ -247,7 +247,7 @@
       const sw = Math.round(robotImg.width * 0.80), sh = Math.round(robotImg.height * 0.54);
       robotCanvas.width = robotShadeCanvas.width = sw; robotCanvas.height = robotShadeCanvas.height = sh;
       robotShadeCtx.drawImage(robotImg, sx, sy, sw, sh, 0, 0, sw, sh);
-      floodRemoveBg(robotShadeCtx, sw, sh, (r, g, b) => (0.299 * r + 0.587 * g + 0.114 * b) > 195);
+      floodRemoveBg(robotShadeCtx, sw, sh, (r, g, b) => (0.299 * r + 0.587 * g + 0.114 * b) > 195, 1);
       const maskUrl = robotShadeCanvas.toDataURL("image/png");
       robotCanvas.style.webkitMaskImage = robotCanvas.style.maskImage = `url(${maskUrl})`;
       applyRobotColor("default");
@@ -257,13 +257,14 @@
       if (!robotShadeCanvas.width) return;
       const w = robotCanvas.width, h = robotCanvas.height, pal = PALETTES[mode] || PALETTES.default;
       robotCtx.clearRect(0, 0, w, h);
-      robotCtx.globalCompositeOperation = "source-over";
+      robotCtx.globalAlpha = pal.alpha; robotCtx.globalCompositeOperation = "source-over";
       robotCtx.drawImage(robotShadeCanvas, 0, 0);
       robotCtx.globalCompositeOperation = mode === "lava" ? "color-dodge" : "multiply";
       robotCtx.fillStyle = pal.base; robotCtx.fillRect(0, 0, w, h);
       robotCtx.globalCompositeOperation = "lighter"; robotCtx.fillStyle = pal.highlight;
-      robotCtx.globalAlpha = pal.hlAlpha; robotCtx.fillRect(0, 0, w, h);
-      robotCtx.globalAlpha = 1;
+      robotCtx.globalAlpha = mode === "default" ? 0.22 : (mode === "lava" ? 0.24 : 0.14);
+      robotCtx.fillRect(0, 0, w, h);
+      robotCtx.globalAlpha = 1; robotCtx.globalCompositeOperation = "source-over";
       robotCanvas.style.filter = `drop-shadow(0 0 15px ${pal.glow})`;
     }
 
@@ -273,6 +274,9 @@
       applyRobotColor(mode);
     }
 
+    // =====================================================
+    // 4. CẮT 3 THIÊN THẠCH GIỮ NGUYÊN HÌNH GỐC TỪ scene.jpg
+    // =====================================================
     const sceneImg = new Image();
     sceneImg.src = "scene.jpg";
     sceneImg.onload = () => {
@@ -282,25 +286,34 @@
         const sw = Math.round(sceneImg.width * rw), sh = Math.round(sceneImg.height * rh);
         c.width = sw; c.height = sh;
         ctx.drawImage(sceneImg, sx, sy, sw, sh, 0, 0, sw, sh);
-        floodRemoveBg(ctx, sw, sh, (r, g, b) => (r < 28 && g < 36 && b < 68) || (r > 235 && g > 235 && b > 235));
+        floodRemoveBg(ctx, sw, sh, (r, g, b) => (r < 28 && g < 36 && b < 68) || (r > 235 && g > 235 && b > 235), 1);
         keepLargestComponent(ctx, sw, sh);
         const maskUrl = c.toDataURL("image/png");
         c.style.webkitMaskImage = c.style.maskImage = `url(${maskUrl})`;
+        c.style.webkitMaskSize = c.style.maskSize = "100% 100%";
       };
       crop("ast-blue", 0.13, 0.11, 0.34, 0.31);
       crop("ast-orange", 0.59, 0.18, 0.31, 0.28);
       crop("ast-black", 0.56, 0.59, 0.32, 0.29);
     };
 
+    // =====================================================
+    // 5. HIỆU ỨNG THIÊN THẠCH + NHAM THẠCH ĐẶC (CACHE SPRITE)
+    // =====================================================
     const lavaSprite = (() => {
-      const c = document.createElement("canvas"), size = 64;
+      const c = document.createElement("canvas");
+      const size = 64;
       c.width = c.height = size;
       const ctx = c.getContext("2d");
       const g = ctx.createRadialGradient(size * 0.45, size * 0.45, 2, size * 0.5, size * 0.5, size * 0.46);
-      g.addColorStop(0, "#fff39e"); g.addColorStop(0.42, "#ff6a00");
-      g.addColorStop(0.82, "#b81400"); g.addColorStop(1, "rgba(120, 10, 0, 0)");
+      g.addColorStop(0, "#fff39e");
+      g.addColorStop(0.42, "#ff6a00");
+      g.addColorStop(0.82, "#b81400");
+      g.addColorStop(1, "rgba(120, 10, 0, 0)");
       ctx.fillStyle = g;
-      ctx.beginPath(); ctx.ellipse(size * 0.5, size * 0.5, size * 0.46, size * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(size * 0.5, size * 0.5, size * 0.46, size * 0.34, 0, 0, Math.PI * 2);
+      ctx.fill();
       return c;
     })();
 
@@ -309,8 +322,10 @@
 
     function spawnBurst(x, y, type, multiplier = 1) {
       shockwaves.push({
-        x, y, r: 12, maxR: (type === "lava" ? 155 : 110) * multiplier,
-        alpha: 0.85, color: type === "ice" ? "#9ef2ff" : type === "rock" ? "#e5934c" : "#ff5a00"
+        x, y, r: 12,
+        maxR: (type === "lava" ? 155 : 110) * multiplier,
+        alpha: 0.85,
+        color: type === "ice" ? "#9ef2ff" : type === "rock" ? "#e5934c" : "#ff5a00"
       });
 
       if (type === "ice") {
@@ -318,8 +333,8 @@
           if (particles.length >= MAX_PARTICLES) particles.shift();
           const angle = Math.random() * Math.PI * 2, speed = Math.random() * 6.5 + 2.2;
           particles.push({
-            kind: i % 3 === 0 ? "snowflake" : "iceShard", x, y,
-            vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 1.5,
+            kind: i % 3 === 0 ? "snowflake" : "iceShard",
+            x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 1.5,
             size: Math.random() * 9.5 + 5.5, rot: Math.random() * Math.PI * 2,
             vRot: (Math.random() - 0.5) * 0.22, gravity: 0.09, life: 1, decay: Math.random() * 0.014 + 0.01
           });
@@ -333,10 +348,12 @@
             return [Math.cos(a) * rad, Math.sin(a) * rad];
           });
           particles.push({
-            kind: "rockChunk", x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 2.5,
+            kind: "rockChunk",
+            x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 2.5,
             size: Math.random() * 11 + 6.5, rot: Math.random() * Math.PI * 2,
             vRot: (Math.random() - 0.5) * 0.28, gravity: 0.28,
-            color: ["#c97232", "#9e5320", "#6e3814", "#df9152"][i % 4], verts, life: 1, decay: Math.random() * 0.013 + 0.009
+            color: ["#c97232", "#9e5320", "#6e3814", "#df9152"][i % 4],
+            verts, life: 1, decay: Math.random() * 0.013 + 0.009
           });
         }
       } else {
@@ -345,7 +362,8 @@
           if (particles.length >= MAX_PARTICLES) particles.shift();
           const angle = Math.random() * Math.PI * 2, speed = (Math.random() * 8.2 + 2.6) * (multiplier > 1 ? 1.2 : 1);
           particles.push({
-            kind: "lavaBlob", x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 2.8,
+            kind: "lavaBlob",
+            x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 2.8,
             size: (Math.random() * 11.5 + 6.5) * (multiplier > 1 ? 1.16 : 1),
             rot: Math.random() * Math.PI * 2, vRot: (Math.random() - 0.5) * 0.2,
             gravity: 0.24, life: 1, decay: Math.random() * 0.015 + 0.01
@@ -361,7 +379,8 @@
         const px = Math.cos(a) * r, py = Math.sin(a) * r;
         if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
       }
-      ctx.closePath(); ctx.fillStyle = "rgba(185, 246, 255, 0.95)"; ctx.fill();
+      ctx.closePath();
+      ctx.fillStyle = "rgba(185, 246, 255, 0.95)"; ctx.fill();
       ctx.lineWidth = 1.5; ctx.strokeStyle = "#ffffff"; ctx.stroke();
     }
 
@@ -374,22 +393,20 @@
       }
     }
 
-    const getCenter = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
-
     function drawTractorBeam(ctx) {
       if (!tractorBeam) return;
       const blackEl = document.getElementById("ast-black-wrap"), hand = getCenter(handHit), black = getCenter(blackEl);
       const dx = black.x - hand.x, dy = black.y - hand.y, dist = Math.hypot(dx, dy) || 1;
-      const alpha = Math.sin(Math.min(1, tractorBeam.t) * Math.PI) * 0.78, [r, g, b] = PALETTES.default.rgb;
+      const alpha = Math.sin(Math.min(1, tractorBeam.t) * Math.PI) * 0.72, [r, g, b] = defaultRgb;
 
       ctx.save(); ctx.translate(hand.x, hand.y); ctx.rotate(Math.atan2(dy, dx));
       const grad = ctx.createLinearGradient(0, 0, dist, 0);
-      grad.addColorStop(0, `rgba(${r},${g},${b},${alpha * 0.72})`); grad.addColorStop(0.65, `rgba(${r},${g},${b},${alpha * 0.32})`); grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
-      ctx.fillStyle = grad; ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(dist, -58); ctx.lineTo(dist, 58); ctx.lineTo(0, 11); ctx.closePath(); ctx.fill();
+      grad.addColorStop(0, `rgba(${r},${g},${b},${alpha * 0.65})`); grad.addColorStop(0.65, `rgba(${r},${g},${b},${alpha * 0.28})`); grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+      ctx.fillStyle = grad; ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(dist, -54); ctx.lineTo(dist, 54); ctx.lineTo(0, 10); ctx.closePath(); ctx.fill();
       for (let i = 0; i < 4; i++) {
         const phase = (tractorBeam.phase + i * 0.25) % 1;
-        ctx.strokeStyle = `rgba(235,250,255,${(1 - phase) * alpha * 0.85})`; ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.ellipse((1 - phase) * dist, 0, 5, 10 + (1 - phase) * 44, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = `rgba(235,250,255,${(1 - phase) * alpha * 0.8})`; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.ellipse((1 - phase) * dist, 0, 5, 10 + (1 - phase) * 42, 0, 0, Math.PI * 2); ctx.stroke();
       }
       ctx.restore();
     }
@@ -404,13 +421,12 @@
       if (tractorBeam) { tractorBeam.t = rawT; tractorBeam.phase = (tractorBeam.phase + 0.032) % 1; }
       if (rawT >= 1) {
         const c = getCenter(blackEl); blackPullAnim = null; tractorBeam = null;
-        blackEl.classList.add("is-hidden-blast"); spawnBurst(c.x, c.y, "lava", 1.35); shakeStage(18, 240);
+        blackEl.classList.add("is-hidden-blast"); spawnBurst(c.x, c.y, "lava", 1.35);
         setTimeout(() => { blackEl.style.setProperty("--pull-x", "0px"); blackEl.style.setProperty("--pull-y", "0px"); blackEl.classList.remove("is-pulled", "is-hidden-blast"); }, 420);
       }
     }
 
     function drawParticles() {
-      if (document.hidden) { fxRafId = null; return; }
       fxCtx.clearRect(0, 0, W, H);
       updateBlackPull();
       drawTractorBeam(fxCtx);
@@ -426,6 +442,7 @@
         const p = particles[i];
         p.x += p.vx; p.y += p.vy; p.vy += p.gravity; p.rot += p.vRot; p.life -= p.decay;
         if (p.life <= 0) { particles.splice(i, 1); continue; }
+
         fxCtx.save(); fxCtx.globalAlpha = Math.max(0, p.life);
         fxCtx.translate(p.x, p.y); fxCtx.rotate(p.rot);
         if (p.kind === "iceShard") drawCrystal(fxCtx, p.size);
@@ -435,46 +452,32 @@
           p.verts.forEach(([vx, vy], idx) => { const px = vx * p.size, py = vy * p.size; if (idx === 0) fxCtx.moveTo(px, py); else fxCtx.lineTo(px, py); });
           fxCtx.closePath(); fxCtx.fillStyle = p.color; fxCtx.fill();
           fxCtx.lineWidth = 1.6; fxCtx.strokeStyle = "#3a1c0a"; fxCtx.stroke();
-        } else fxCtx.drawImage(lavaSprite, -p.size * 1.05, -p.size * 0.825, p.size * 2.1, p.size * 1.65);
+        } else {
+          const w = p.size * 2.1, h = p.size * 1.65;
+          fxCtx.drawImage(lavaSprite, -w * 0.5, -h * 0.5, w, h);
+        }
         fxCtx.restore();
       }
-      fxRafId = requestAnimationFrame(drawParticles);
+
+      fxCtx.globalAlpha = 1;
+      requestAnimationFrame(drawParticles);
     }
+    drawParticles();
 
-    function startLoops() {
-      if (!spaceRafId) spaceRafId = requestAnimationFrame(drawSpace);
-      if (!fxRafId) fxRafId = requestAnimationFrame(drawParticles);
-    }
-
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) {
-        hiddenAt = performance.now();
-        if (spaceRafId) { cancelAnimationFrame(spaceRafId); spaceRafId = null; }
-        if (fxRafId) { cancelAnimationFrame(fxRafId); fxRafId = null; }
-      } else {
-        if (hiddenAt !== null && blackPullAnim) blackPullAnim.startMs += performance.now() - hiddenAt;
-        hiddenAt = null;
-        startLoops();
-      }
-    });
-
-    startLoops();
+    function getCenter(el) { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
 
     handHit.addEventListener("click", (e) => {
       e.stopPropagation(); if (blackPullAnim) return;
       const blackEl = document.getElementById("ast-black-wrap"), hand = getCenter(handHit), black = getCenter(blackEl);
       const dx = hand.x - black.x, dy = hand.y - black.y, dist = Math.hypot(dx, dy) || 1, ratio = Math.max(0, (dist - 52) / dist);
-      blackEl.classList.remove("is-hidden-blast");
       blackEl.classList.add("is-pulled");
       blackPullAnim = { startMs: performance.now(), durationMs: 1350, tx: dx * ratio, ty: dy * ratio };
       tractorBeam = { t: 0, phase: 0 };
-      shakeStage(9, 150);
     });
 
-    [["ast-blue-wrap", "ice", 12, 180], ["ast-orange-wrap", "rock", 13, 190], ["ast-black-wrap", "lava", 16, 220]].forEach(([id, mode, shakePx, shakeMs]) => {
+    [["ast-blue-wrap", "ice"], ["ast-orange-wrap", "rock"], ["ast-black-wrap", "lava"]].forEach(([id, mode]) => {
       document.getElementById(id).addEventListener("click", (e) => {
         const c = getCenter(e.currentTarget); spawnBurst(c.x, c.y, mode); tintRobot(mode);
-        shakeStage(shakePx, shakeMs);
       });
     });
   </script>

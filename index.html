@@ -62,7 +62,7 @@
     }
     #robot-canvas {
       width: 100%; height: auto; display: block; transform: scaleX(1);
-      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), filter 0.35s ease;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
     }
     #robot-canvas.flip-left { transform: scaleX(-1); }
 
@@ -298,12 +298,11 @@
     }
 
     // =====================================================
-    // 3. HIỆU ỨNG RANDOM MÀU ROBOT (KHÔNG THEO THIÊN THẠCH)
+    // 3. ROBOT NGUYÊN BẢN TÁCH NỀN (KHÔNG ĐỔI MÀU KHI CLICK)
     // =====================================================
     const robotCanvas = document.getElementById("robot-canvas"), robotCtx = robotCanvas.getContext("2d");
     const handHit = document.getElementById("robot-hand-hit");
     const robotShadeCanvas = document.createElement("canvas"), robotShadeCtx = robotShadeCanvas.getContext("2d");
-    const robotMaskCanvas = document.createElement("canvas"), robotMaskCtx = robotMaskCanvas.getContext("2d");
     let robotFallbackReady = false;
     let robotCropRect = { sx: 0, sy: 0, sw: 1, sh: 1 };
 
@@ -315,71 +314,41 @@
       [126, 255, 194]
     ];
 
-    function randomRobotColorStyle() {
-      const candidates = [35, 65, 95, 135, 175, 210, 245, 285, 320];
-      const hueDeg = candidates[Math.floor(Math.random() * candidates.length)];
-      const glowHue = (120 + hueDeg + 360) % 360;
-      return {
-        hueDeg,
-        sat: 1.2,
-        bright: 1.06,
-        glow: `hsla(${glowHue}, 92%, 64%, 0.65)`
-      };
-    }
-
     const robotImg = new Image();
     robotImg.src = "robot-green-screen.png";
     robotImg.onload = () => {
       const sx = Math.round(robotImg.width * 0.04), sy = Math.round(robotImg.height * 0.09);
       const sw = Math.round(robotImg.width * 0.92), sh = Math.round(robotImg.height * 0.57);
       robotCropRect = { sx, sy, sw, sh };
-      robotCanvas.width = robotShadeCanvas.width = robotMaskCanvas.width = sw;
-      robotCanvas.height = robotShadeCanvas.height = robotMaskCanvas.height = sh;
+      robotCanvas.width = robotShadeCanvas.width = sw;
+      robotCanvas.height = robotShadeCanvas.height = sh;
 
       robotShadeCtx.drawImage(robotImg, sx, sy, sw, sh, 0, 0, sw, sh);
       try {
         floodRemoveGreenBg(robotShadeCtx, sw, sh);
         keepLargestComponent(robotShadeCtx, sw, sh);
-
-        const shadeImg = robotShadeCtx.getImageData(0, 0, sw, sh);
-        const maskImg = robotMaskCtx.createImageData(sw, sh);
-        for (let i = 0; i < sw * sh; i++) {
-          maskImg.data[i * 4] = 255;
-          maskImg.data[i * 4 + 1] = 255;
-          maskImg.data[i * 4 + 2] = 255;
-          maskImg.data[i * 4 + 3] = shadeImg.data[i * 4 + 3];
-        }
-        robotMaskCtx.putImageData(maskImg, 0, 0);
         robotFallbackReady = false;
       } catch (_) {
         robotFallbackReady = true;
       }
-      applyRobotRandomColor();
+      renderRobot();
     };
 
-    function applyRobotRandomColor() {
+    function renderRobot() {
       if (!robotCanvas.width) return;
       const w = robotCanvas.width, h = robotCanvas.height;
-
       robotCtx.clearRect(0, 0, w, h);
       if (robotFallbackReady) {
         robotCtx.drawImage(robotImg, robotCropRect.sx, robotCropRect.sy, robotCropRect.sw, robotCropRect.sh, 0, 0, w, h);
       } else {
-        robotCtx.globalCompositeOperation = "source-over";
         robotCtx.drawImage(robotShadeCanvas, 0, 0);
-        robotCtx.globalCompositeOperation = "destination-in";
-        robotCtx.drawImage(robotMaskCanvas, 0, 0);
-        robotCtx.globalCompositeOperation = "source-over";
       }
-
-      const styleCfg = randomRobotColorStyle();
-      robotCanvas.style.filter = `hue-rotate(${styleCfg.hueDeg}deg) saturate(${styleCfg.sat}) brightness(${styleCfg.bright}) drop-shadow(0 0 15px ${styleCfg.glow})`;
     }
 
-    function tintRobot(mode) {
+    function updateRobotDirection(mode) {
       const flipped = mode === "ice";
-      robotCanvas.classList.toggle("flip-left", flipped); handHit.classList.toggle("hand-left", flipped);
-      applyRobotRandomColor();
+      robotCanvas.classList.toggle("flip-left", flipped);
+      handHit.classList.toggle("hand-left", flipped);
     }
 
     // =====================================================
@@ -615,7 +584,7 @@
         const c = getCenter(wrap);
         triggerBlastShake();
         spawnBurst(c.x, c.y, mode);
-        tintRobot(mode);
+        updateRobotDirection(mode);
       });
     });
   </script>

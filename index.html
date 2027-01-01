@@ -159,36 +159,38 @@
       }
     }
 
-    // Đầu sao chổi kiểu Bow Shock Arc (cung xung chấn cong ôm phía trước mũi)
+    // Đầu sao chổi kiểu Vầng hào quang lệch pha (Dual-Tint Coma)
     function drawCometHead(ctx, c, fade) {
       const angle = Math.atan2(c.vy, c.vx);
       ctx.save();
       ctx.translate(c.x, c.y);
       ctx.rotate(angle);
 
-      // Cung xung chấn ngoài (phớt hồng nhạt -> xanh băng)
-      ctx.strokeStyle = `rgba(255, 198, 224, ${0.55 * fade})`;
-      ctx.lineWidth = 3.2;
-      ctx.lineCap = "round";
+      // Viền sau hồng nhạt (lệch ngược hướng bay)
+      const backPink = ctx.createRadialGradient(-4, 1.5, 0.8, -5.5, 1.5, 16);
+      backPink.addColorStop(0, `rgba(255, 198, 224, ${0.72 * fade})`);
+      backPink.addColorStop(0.58, `rgba(240, 145, 195, ${0.32 * fade})`);
+      backPink.addColorStop(1, "rgba(232, 130, 182, 0)");
+      ctx.fillStyle = backPink;
       ctx.beginPath();
-      ctx.arc(-1, 0, 14.5, -1.08, 1.08);
-      ctx.stroke();
+      ctx.ellipse(-4.5, 1.2, 15, 10.5, 0, 0, Math.PI * 2);
+      ctx.fill();
 
-      // Cung xung chấn sáng chính
-      ctx.strokeStyle = `rgba(175, 248, 255, ${0.95 * fade})`;
-      ctx.lineWidth = 2.4;
+      // Nửa trước xanh băng (lệch thuận hướng bay)
+      const frontCyan = ctx.createRadialGradient(2.5, -0.5, 0.5, 2, -0.5, 12);
+      frontCyan.addColorStop(0, `rgba(255, 255, 255, ${0.98 * fade})`);
+      frontCyan.addColorStop(0.38, `rgba(148, 244, 255, ${0.84 * fade})`);
+      frontCyan.addColorStop(0.75, `rgba(60, 185, 255, ${0.28 * fade})`);
+      frontCyan.addColorStop(1, "rgba(40, 160, 255, 0)");
+      ctx.fillStyle = frontCyan;
       ctx.beginPath();
-      ctx.arc(0.5, 0, 9.5, -0.92, 0.92);
-      ctx.stroke();
+      ctx.ellipse(2, -0.4, 11.5, 8.2, 0, 0, Math.PI * 2);
+      ctx.fill();
 
-      // Lõi sáng nhỏ ngay sau cung
-      const core = ctx.createRadialGradient(0, 0, 0.4, 0, 0, 6.5);
-      core.addColorStop(0, `rgba(255, 255, 255, ${fade})`);
-      core.addColorStop(0.65, `rgba(126, 240, 255, ${0.72 * fade})`);
-      core.addColorStop(1, "rgba(64, 188, 255, 0)");
-      ctx.fillStyle = core;
+      // Lõi trắng tinh ở tâm
+      ctx.fillStyle = `rgba(255, 255, 255, ${fade})`;
       ctx.beginPath();
-      ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+      ctx.arc(1.2, 0, 3.1, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.restore();
@@ -374,7 +376,7 @@
       return c;
     })();
 
-    const MAX_PARTICLES = 145, particles = [], shockwaves = [], magneticPulses = [];
+    const MAX_PARTICLES = 145, particles = [], shockwaves = [];
     let tractorBeam = null, blackPullAnim = null, resetPullTimer = null;
 
     function spawnBurst(x, y, type, multiplier = 1) {
@@ -446,20 +448,6 @@
 
     const getCenter = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
 
-    function drawMagneticPulses(ctx) {
-      for (let i = magneticPulses.length - 1; i >= 0; i--) {
-        const m = magneticPulses[i];
-        m.r += 3.8; m.alpha -= 0.032;
-        if (m.alpha <= 0) { magneticPulses.splice(i, 1); continue; }
-        ctx.save();
-        ctx.globalAlpha = m.alpha;
-        ctx.strokeStyle = "#9ef2ff";
-        ctx.lineWidth = 2.2;
-        ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2); ctx.stroke();
-        ctx.restore();
-      }
-    }
-
     function drawTractorBeam(ctx) {
       if (!tractorBeam) return;
       const blackEl = document.getElementById("ast-black-wrap"), hand = getCenter(handHit), black = getCenter(blackEl);
@@ -483,11 +471,9 @@
       const blackEl = document.getElementById("ast-black-wrap");
       const rawT = Math.min(1, (performance.now() - blackPullAnim.startMs) / blackPullAnim.durationMs);
       const easedT = rawT * rawT * (3 - 2 * rawT);
-      const curX = blackPullAnim.fromX + (blackPullAnim.tx - blackPullAnim.fromX) * easedT;
-      const curY = blackPullAnim.fromY + (blackPullAnim.ty - blackPullAnim.fromY) * easedT;
-      blackEl.style.setProperty("--pull-x", `${curX.toFixed(1)}px`);
-      blackEl.style.setProperty("--pull-y", `${curY.toFixed(1)}px`);
-      if (tractorBeam) { tractorBeam.t = Math.max(tractorBeam.t, rawT); tractorBeam.phase = (tractorBeam.phase + 0.04) % 1; }
+      blackEl.style.setProperty("--pull-x", `${(blackPullAnim.tx * easedT).toFixed(1)}px`);
+      blackEl.style.setProperty("--pull-y", `${(blackPullAnim.ty * easedT).toFixed(1)}px`);
+      if (tractorBeam) { tractorBeam.t = rawT; tractorBeam.phase = (tractorBeam.phase + 0.04) % 1; }
       if (rawT >= 1) {
         const c = getCenter(blackEl); blackPullAnim = null; tractorBeam = null;
         blackEl.classList.add("is-hidden-blast"); spawnBurst(c.x, c.y, "lava", 1.35); shakeStage(24, 340);
@@ -503,7 +489,6 @@
       fxCtx.clearRect(0, 0, W, H);
       updateScreenShake();
       updateBlackPull();
-      drawMagneticPulses(fxCtx);
       drawTractorBeam(fxCtx);
 
       for (let i = shockwaves.length - 1; i >= 0; i--) {
@@ -558,25 +543,26 @@
     handHit.addEventListener("click", (e) => {
       e.stopPropagation();
       if (resetPullTimer) { clearTimeout(resetPullTimer); resetPullTimer = null; }
-      const blackEl = document.getElementById("ast-black-wrap");
-      const hand = getCenter(handHit);
-      const fromX = parseFloat(blackEl.style.getPropertyValue("--pull-x")) || 0;
-      const fromY = parseFloat(blackEl.style.getPropertyValue("--pull-y")) || 0;
-      const black = getCenter(blackEl);
-      const dx = hand.x - black.x, dy = hand.y - black.y, dist = Math.hypot(dx, dy) || 1;
-      const ratio = Math.max(0.18, (dist - 52) / dist);
 
-      blackEl.classList.remove("is-hidden-blast");
+      const blackEl = document.getElementById("ast-black-wrap");
+      // Đưa thiên thạch về vị trí gốc trước khi đo khoảng cách để lần click nào cũng hút đúng quỹ đạo
+      blackEl.classList.remove("is-hidden-blast", "is-pulled");
+      blackEl.style.setProperty("--pull-x", "0px");
+      blackEl.style.setProperty("--pull-y", "0px");
+      void blackEl.offsetWidth;
+
+      const hand = getCenter(handHit), black = getCenter(blackEl);
+      const dx = hand.x - black.x, dy = hand.y - black.y, dist = Math.hypot(dx, dy) || 1;
+      const ratio = Math.max(0.2, (dist - 52) / dist);
+
       blackEl.classList.add("is-pulled");
       blackPullAnim = {
         startMs: performance.now(),
-        durationMs: 1150,
-        fromX, fromY,
-        tx: fromX + dx * ratio,
-        ty: fromY + dy * ratio
+        durationMs: 1200,
+        tx: dx * ratio,
+        ty: dy * ratio
       };
-      tractorBeam = { t: 0.15, phase: 0 };
-      magneticPulses.push({ x: hand.x, y: hand.y, r: 10, alpha: 0.92 });
+      tractorBeam = { t: 0.05, phase: 0 };
       shakeStage(12, 200);
     });
 

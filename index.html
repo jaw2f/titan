@@ -20,6 +20,7 @@
     #spaceCanvas { z-index: 1; }
     #fxCanvas { z-index: 6; }
     #stage { position: relative; width: 100%; height: 100%; z-index: 2; }
+    #stage.is-blast-shake { animation: blastShake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
 
     /* Thiên thạch + hào quang cố định */
     .asteroid-wrap { position: absolute; cursor: pointer; z-index: 3; transition: transform 0.14s ease; }
@@ -46,7 +47,11 @@
 
     #ast-black-wrap.is-pulled {
       animation: none; z-index: 5;
-      transform: translate3d(var(--pull-x, 0px), var(--pull-y, 0px), 0) scale(0.84);
+      transform: translate3d(
+        calc(var(--pull-x, 0px) + var(--shake-x, 0px)),
+        calc(var(--pull-y, 0px) + var(--shake-y, 0px)),
+        0
+      ) scale(var(--pull-scale, 0.84));
     }
     #ast-black-wrap.is-hidden-blast { opacity: 0; transition: opacity 0.12s ease-out; }
 
@@ -72,6 +77,13 @@
     }
     #robot-hand-hit.hand-left { left: 33%; }
 
+    @keyframes blastShake {
+      0%, 100% { transform: translate3d(0, 0, 0); }
+      20% { transform: translate3d(-8px, 5px, 0); }
+      40% { transform: translate3d(8px, -6px, 0); }
+      60% { transform: translate3d(-6px, -4px, 0); }
+      80% { transform: translate3d(5px, 3px, 0); }
+    }
     @keyframes astShake {
       0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
       18% { transform: translate3d(-7px, -4px, 0) rotate(-3.2deg); }
@@ -131,7 +143,7 @@
     function spawnComet() {
       if (comet) return;
       const angle = DIAGONAL_ANGLES[Math.floor(Math.random() * 4)] + (Math.random() - 0.5) * 0.14;
-      const speed = 4.2 + Math.random() * 2.4, vx = Math.cos(angle) * speed, vy = Math.sin(angle) * speed;
+      const speed = 2.1 + Math.random() * 1.15, vx = Math.cos(angle) * speed, vy = Math.sin(angle) * speed;
       const x = vx > 0 ? (Math.random() < 0.5 ? Math.random() * W * 0.7 : -40) : (Math.random() < 0.5 ? W * 0.3 + Math.random() * W * 0.7 : W + 40);
       const y = vy > 0 ? -40 : H + 40;
       comet = { x, y, vx, vy, tail: 165, life: 0, maxLife: Math.ceil((Math.max(W, H) + 280) / speed) };
@@ -147,11 +159,11 @@
         frostDust.push({
           x: c.x - ux * back - uy * perp,
           y: c.y - uy * back + ux * perp,
-          vx: -ux * (0.35 + Math.random() * 0.5) + (Math.random() - 0.5) * 0.35,
-          vy: -uy * (0.35 + Math.random() * 0.5) + (Math.random() - 0.5) * 0.35,
+          vx: -ux * (0.28 + Math.random() * 0.4) + (Math.random() - 0.5) * 0.3,
+          vy: -uy * (0.28 + Math.random() * 0.4) + (Math.random() - 0.5) * 0.3,
           r: Math.random() * 1.8 + 0.7,
           a: 0.65 + Math.random() * 0.25,
-          decay: 0.014 + Math.random() * 0.012
+          decay: 0.012 + Math.random() * 0.01
         });
       }
     }
@@ -191,6 +203,18 @@
       pinkGrad.addColorStop(1, "rgba(232, 130, 182, 0)");
       ctx.strokeStyle = pinkGrad; ctx.lineWidth = 6.2;
       ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x + dx2, c.y + dy2); ctx.stroke();
+
+      // Đầu sao chổi: hào quang mềm 2 màu + lõi sáng gọn
+      const headHalo = ctx.createRadialGradient(c.x, c.y, 0.5, c.x, c.y, 14);
+      headHalo.addColorStop(0, `rgba(255, 255, 255, ${0.96 * fade})`);
+      headHalo.addColorStop(0.35, `rgba(165, 244, 255, ${0.65 * fade})`);
+      headHalo.addColorStop(0.72, `rgba(255, 198, 224, ${0.28 * fade})`);
+      headHalo.addColorStop(1, "rgba(255, 198, 224, 0)");
+      ctx.fillStyle = headHalo;
+      ctx.beginPath(); ctx.arc(c.x, c.y, 14, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = `rgba(255, 252, 255, ${0.98 * fade})`;
+      ctx.beginPath(); ctx.arc(c.x, c.y, 2.4, 0, Math.PI * 2); ctx.fill();
     }
 
     function drawSpace() {
@@ -359,6 +383,15 @@
     const MAX_PARTICLES = 145, particles = [], shockwaves = [];
     let tractorBeam = null, blackPullAnim = null;
 
+    function triggerBlastShake() {
+      const stage = document.getElementById("stage");
+      stage.classList.remove("is-blast-shake");
+      void stage.offsetWidth;
+      stage.classList.add("is-blast-shake");
+      clearTimeout(stage._blastTimer);
+      stage._blastTimer = setTimeout(() => stage.classList.remove("is-blast-shake"), 380);
+    }
+
     function spawnBurst(x, y, type, multiplier = 1) {
       shockwaves.push({
         x, y, r: 12,
@@ -453,15 +486,29 @@
     function updateBlackPull() {
       if (!blackPullAnim) return;
       const blackEl = document.getElementById("ast-black-wrap");
-      const rawT = Math.min(1, (performance.now() - blackPullAnim.startMs) / blackPullAnim.durationMs);
+      const now = performance.now();
+      const rawT = Math.min(1, (now - blackPullAnim.startMs) / blackPullAnim.durationMs);
       const easedT = rawT * rawT * (3 - 2 * rawT);
+      const shakeAmp = (1.5 + rawT * 6.5) * Math.sin(rawT * Math.PI);
+      const sx = Math.sin(now * 0.085) * shakeAmp;
+      const sy = Math.cos(now * 0.115) * shakeAmp * 0.8;
       blackEl.style.setProperty("--pull-x", `${(blackPullAnim.tx * easedT).toFixed(1)}px`);
       blackEl.style.setProperty("--pull-y", `${(blackPullAnim.ty * easedT).toFixed(1)}px`);
+      blackEl.style.setProperty("--shake-x", `${sx.toFixed(1)}px`);
+      blackEl.style.setProperty("--shake-y", `${sy.toFixed(1)}px`);
+      blackEl.style.setProperty("--pull-scale", `${(0.84 + rawT * 0.12).toFixed(3)}`);
       if (tractorBeam) { tractorBeam.t = rawT; tractorBeam.phase = (tractorBeam.phase + 0.032) % 1; }
       if (rawT >= 1) {
         const c = getCenter(blackEl); blackPullAnim = null; tractorBeam = null;
-        blackEl.classList.add("is-hidden-blast"); spawnBurst(c.x, c.y, "lava", 1.35);
-        setTimeout(() => { blackEl.style.setProperty("--pull-x", "0px"); blackEl.style.setProperty("--pull-y", "0px"); blackEl.classList.remove("is-pulled", "is-hidden-blast"); }, 420);
+        blackEl.classList.add("is-hidden-blast");
+        triggerBlastShake();
+        spawnBurst(c.x, c.y, "lava", 1.35);
+        setTimeout(() => {
+          blackEl.style.setProperty("--pull-x", "0px"); blackEl.style.setProperty("--pull-y", "0px");
+          blackEl.style.setProperty("--shake-x", "0px"); blackEl.style.setProperty("--shake-y", "0px");
+          blackEl.style.removeProperty("--pull-scale");
+          blackEl.classList.remove("is-pulled", "is-hidden-blast");
+        }, 420);
       }
     }
 

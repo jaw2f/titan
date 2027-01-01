@@ -221,7 +221,7 @@
     drawSpace();
 
     // =====================================================
-    // 2. TÁCH NỀN FLOOD-FILL + LỖ KÍN GIỮA 2 CHÂN AN TOÀN
+    // 2. TÁCH NỀN FLOOD-FILL + CẮT KHE GIỮA 2 CHÂN
     // =====================================================
     function floodRemoveBg(ctx, w, h, isBg, feather = 1) {
       const img = ctx.getImageData(0, 0, w, h), d = img.data;
@@ -253,51 +253,22 @@
 
     function clearEnclosedLegGap(ctx, w, h) {
       const img = ctx.getImageData(0, 0, w, h), d = img.data;
-      const minX = Math.round(w * 0.34), maxX = Math.round(w * 0.66);
-      const minY = Math.round(h * 0.60), maxY = Math.round(h * 0.96);
-      const boxW = maxX - minX + 1, boxH = maxY - minY + 1;
-      const visited = new Uint8Array(boxW * boxH), queue = new Int32Array(boxW * boxH);
-      let head = 0, tail = 0;
-
-      const isGapPixel = (x, y) => {
-        const p = (y * w + x) * 4;
-        if (d[p + 3] < 20) return true;
-        const r = d[p], g = d[p + 1], b = d[p + 2];
-        const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-        const sat = Math.max(r, g, b) - Math.min(r, g, b);
-        return luma > 165 || (sat < 26 && luma > 125);
-      };
-
-      const seedX = Math.round(w * 0.5), seedY = Math.round(h * 0.78);
-      if (!isGapPixel(seedX, seedY)) return;
-      visited[(seedY - minY) * boxW + (seedX - minX)] = 1;
-      queue[tail++] = (seedY - minY) * boxW + (seedX - minX);
-
-      let touchesBoxBorder = false;
-      while (head < tail) {
-        const cur = queue[head++];
-        const lx = cur % boxW, ly = (cur - lx) / boxW;
-        const x = minX + lx, y = minY + ly;
-        if (lx === 0 || lx === boxW - 1 || ly === 0 || ly === boxH - 1) touchesBoxBorder = true;
-        const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-        for (const [dx, dy] of dirs) {
-          const nlx = lx + dx, nly = ly + dy;
-          if (nlx < 0 || nlx >= boxW || nly < 0 || nly >= boxH) continue;
-          const nIdx = nly * boxW + nlx;
-          if (visited[nIdx]) continue;
-          if (isGapPixel(minX + nlx, minY + nly)) {
-            visited[nIdx] = 1;
-            queue[tail++] = nIdx;
-          }
-        }
-      }
-
-      if (touchesBoxBorder || tail < 40) return;
-
-      for (let ly = 0; ly < boxH; ly++) {
-        for (let lx = 0; lx < boxW; lx++) {
-          if (visited[ly * boxW + lx]) {
-            const p = ((minY + ly) * w + (minX + lx)) * 4;
+      const yStart = Math.round(h * 0.63), yEnd = h - 1;
+      for (let y = yStart; y <= yEnd; y++) {
+        const t = (y - yStart) / Math.max(1, yEnd - yStart);
+        const halfSpan = w * (0.04 + t * 0.065);
+        const cx = w * 0.5;
+        const x0 = Math.max(0, Math.floor(cx - halfSpan));
+        const x1 = Math.min(w - 1, Math.ceil(cx + halfSpan));
+        for (let x = x0; x <= x1; x++) {
+          const p = (y * w + x) * 4;
+          const a = d[p + 3];
+          if (a === 0) continue;
+          const r = d[p], g = d[p + 1], b = d[p + 2];
+          const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+          const sat = Math.max(r, g, b) - Math.min(r, g, b);
+          // Chỉ đục vùng khe sáng/nền nhạt hoặc viền mờ, giữ lại chân đậm
+          if (luma > 135 || (sat < 35 && luma > 92) || a < 140) {
             d[p + 3] = 0;
           }
         }
@@ -333,6 +304,7 @@
     const robotCanvas = document.getElementById("robot-canvas"), robotCtx = robotCanvas.getContext("2d");
     const handHit = document.getElementById("robot-hand-hit");
     const robotShadeCanvas = document.createElement("canvas"), robotShadeCtx = robotShadeCanvas.getContext("2d");
+    const robotMaskCanvas = document.createElement("canvas"), robotMaskCtx = robotMaskCanvas.getContext("2d");
 
     const TRACTOR_COLORS = [
       [110, 232, 255],
@@ -354,11 +326,26 @@
     robotImg.onload = () => {
       const sx = Math.round(robotImg.width * 0.08), sy = Math.round(robotImg.height * 0.11);
       const sw = Math.round(robotImg.width * 0.80), sh = Math.round(robotImg.height * 0.54);
-      robotCanvas.width = robotShadeCanvas.width = sw; robotCanvas.height = robotShadeCanvas.height = sh;
+      robotCanvas.width = robotShadeCanvas.width = robotMaskCanvas.width = sw;
+      robotCanvas.height = robotShadeCanvas.height = robotMaskCanvas.height = sh;
+
       robotShadeCtx.drawImage(robotImg, sx, sy, sw, sh, 0, 0, sw, sh);
       floodRemoveBg(robotShadeCtx, sw, sh, (r, g, b) => (0.299 * r + 0.587 * g + 0.114 * b) > 195, 1);
       clearEnclosedLegGap(robotShadeCtx, sw, sh);
-      const maskUrl = robotShadeCanvas.toDataURL("image/png");
+
+      // Tạo mask alpha riêng từ chính robotShadeCanvas đã cắt khe giữa 2 chân
+      const shadeImg = robotShadeCtx.getImageData(0, 0, sw, sh);
+      const maskImg = robotMaskCtx.createImageData(sw, sh);
+      for (let i = 0; i < sw * sh; i++) {
+        const a = shadeImg.data[i * 4 + 3];
+        maskImg.data[i * 4] = 255;
+        maskImg.data[i * 4 + 1] = 255;
+        maskImg.data[i * 4 + 2] = 255;
+        maskImg.data[i * 4 + 3] = a;
+      }
+      robotMaskCtx.putImageData(maskImg, 0, 0);
+
+      const maskUrl = robotMaskCanvas.toDataURL("image/png");
       robotCanvas.style.webkitMaskImage = robotCanvas.style.maskImage = `url(${maskUrl})`;
       applyRobotColor("default");
     };
@@ -374,7 +361,11 @@
       robotCtx.globalCompositeOperation = "lighter"; robotCtx.fillStyle = pal.highlight;
       robotCtx.globalAlpha = mode === "default" ? 0.22 : (mode === "lava" ? 0.24 : 0.14);
       robotCtx.fillRect(0, 0, w, h);
-      robotCtx.globalAlpha = 1; robotCtx.globalCompositeOperation = "source-over";
+      // Đảm bảo khe giữa 2 chân luôn giữ trong suốt trên cả canvas lẫn mask
+      robotCtx.globalCompositeOperation = "destination-in";
+      robotCtx.globalAlpha = 1;
+      robotCtx.drawImage(robotMaskCanvas, 0, 0);
+      robotCtx.globalCompositeOperation = "source-over";
       robotCanvas.style.filter = `drop-shadow(0 0 15px ${pal.glow})`;
     }
 

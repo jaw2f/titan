@@ -298,7 +298,7 @@
     }
 
     // =====================================================
-    // 3. MÀU ROBOT KHỚP 3 THIÊN THẠCH (KHÔNG RANDOM)
+    // 3. GIỮ NGUYÊN HÌNH ROBOT TRƯỚC + ĐỔI MÀU RANDOM TƯƠI SÁNG
     // =====================================================
     const robotCanvas = document.getElementById("robot-canvas"), robotCtx = robotCanvas.getContext("2d");
     const handHit = document.getElementById("robot-hand-hit");
@@ -315,13 +315,34 @@
       [126, 255, 194]
     ];
 
-    // Bảng màu khớp trực tiếp với hào quang & chất liệu của 3 thiên thạch
-    const ASTEROID_ROBOT_PALETTES = {
-      default: { tint: "rgba(218, 234, 255, 0.22)", hueDeg: 68,   sat: 0.78, bright: 1.04, glow: "rgba(165, 215, 255, 0.55)" },
-      ice:     { tint: "rgba(92, 216, 255, 0.34)",  hueDeg: 66,   sat: 1.12, bright: 1.08, glow: "rgba(62, 198, 255, 0.72)" },
-      rock:    { tint: "rgba(242, 158, 74, 0.34)",  hueDeg: -92,  sat: 1.08, bright: 1.04, glow: "rgba(255, 168, 66, 0.68)" },
-      lava:    { tint: "rgba(255, 92, 28, 0.38)",   hueDeg: -116, sat: 1.24, bright: 1.02, glow: "rgba(255, 84, 24, 0.74)" }
+    const PALETTES = {
+      default: { fill: "#f3d8be", glow: "rgba(218, 152, 102, 0.55)" },
+      rock:    { fill: "#d67a36", glow: "rgba(255, 185, 92, 0.62)" },
+      lava:    { fill: "#e85d24", glow: "rgba(255, 95, 35, 0.68)" }
     };
+
+    function randomBluePalette() {
+      const hue = Math.floor(178 + Math.random() * 62);
+      return {
+        hueDeg: hue - 120,
+        sat: 1.25,
+        bright: 1.08,
+        glow: `hsla(${hue}, 95%, 64%, 0.68)`
+      };
+    }
+
+    function randomHueShift() {
+      // Tránh góc xoay về lại xanh lá gốc (khoảng -25..+25 deg)
+      const candidates = [35, 65, 95, 135, 175, 210, 245, 285, 320];
+      const hueDeg = candidates[Math.floor(Math.random() * candidates.length)];
+      const glowHue = (120 + hueDeg + 360) % 360;
+      return {
+        hueDeg,
+        sat: 1.2,
+        bright: 1.06,
+        glow: `hsla(${glowHue}, 92%, 64%, 0.65)`
+      };
+    }
 
     const robotImg = new Image();
     robotImg.src = "robot-green-screen.png";
@@ -350,33 +371,33 @@
       } catch (_) {
         robotFallbackReady = true;
       }
-      applyRobotColor("default");
+      applyRobotColor("random");
     };
 
     function applyRobotColor(mode) {
       if (!robotCanvas.width) return;
       const w = robotCanvas.width, h = robotCanvas.height;
-      const pal = ASTEROID_ROBOT_PALETTES[mode] || ASTEROID_ROBOT_PALETTES.default;
 
       robotCtx.clearRect(0, 0, w, h);
       if (robotFallbackReady) {
         robotCtx.drawImage(robotImg, robotCropRect.sx, robotCropRect.sy, robotCropRect.sw, robotCropRect.sh, 0, 0, w, h);
-        robotCtx.globalCompositeOperation = "source-atop";
-        robotCtx.fillStyle = pal.tint;
-        robotCtx.fillRect(0, 0, w, h);
-        robotCtx.globalCompositeOperation = "source-over";
       } else {
         robotCtx.globalCompositeOperation = "source-over";
         robotCtx.drawImage(robotShadeCanvas, 0, 0);
-        robotCtx.globalCompositeOperation = "source-atop";
-        robotCtx.fillStyle = pal.tint;
-        robotCtx.fillRect(0, 0, w, h);
         robotCtx.globalCompositeOperation = "destination-in";
         robotCtx.drawImage(robotMaskCanvas, 0, 0);
         robotCtx.globalCompositeOperation = "source-over";
       }
 
-      robotCanvas.style.filter = `hue-rotate(${pal.hueDeg}deg) saturate(${pal.sat}) brightness(${pal.bright}) drop-shadow(0 0 15px ${pal.glow})`;
+      const styleCfg = mode === "ice"
+        ? randomBluePalette()
+        : (mode === "rock"
+          ? { hueDeg: -95, sat: 1.25, bright: 1.05, glow: PALETTES.rock.glow }
+          : (mode === "lava"
+            ? { hueDeg: -115, sat: 1.35, bright: 1.05, glow: PALETTES.lava.glow }
+            : randomHueShift()));
+
+      robotCanvas.style.filter = `hue-rotate(${styleCfg.hueDeg}deg) saturate(${styleCfg.sat}) brightness(${styleCfg.bright}) drop-shadow(0 0 15px ${styleCfg.glow})`;
     }
 
     function tintRobot(mode) {

@@ -269,7 +269,6 @@
         push(x + 1, y); push(x - 1, y); push(x, y + 1); push(x, y - 1);
       }
 
-      // Xóa nền xanh lá nối ra ngoài (giữ nguyên toàn bộ thân robot để luôn có màu)
       for (let i = 0; i < w * h; i++) {
         if (visited[i]) d[i * 4 + 3] = 0;
       }
@@ -299,12 +298,13 @@
     }
 
     // =====================================================
-    // 3. TÔ MÀU ROBOT (LUÔN CÓ MÀU, MÀU XANH RANDOM KHI ICE)
+    // 3. TÔ MÀU ROBOT RANDOM (KHỬ HẲN MÀU XANH LÁ GỐC)
     // =====================================================
     const robotCanvas = document.getElementById("robot-canvas"), robotCtx = robotCanvas.getContext("2d");
     const handHit = document.getElementById("robot-hand-hit");
     const robotShadeCanvas = document.createElement("canvas"), robotShadeCtx = robotShadeCanvas.getContext("2d");
     const robotMaskCanvas = document.createElement("canvas"), robotMaskCtx = robotMaskCanvas.getContext("2d");
+    const robotInkCanvas = document.createElement("canvas"), robotInkCtx = robotInkCanvas.getContext("2d");
     let robotFallbackReady = false;
     let robotCropRect = { sx: 0, sy: 0, sw: 1, sh: 1 };
 
@@ -332,14 +332,24 @@
       };
     }
 
+    function randomAnyPalette() {
+      const hue = Math.floor(Math.random() * 360);
+      const sat = Math.floor(72 + Math.random() * 24);
+      const light = Math.floor(52 + Math.random() * 18);
+      return {
+        fill: `hsl(${hue}, ${sat}%, ${light}%)`,
+        glow: `hsla(${hue}, 95%, 64%, 0.65)`
+      };
+    }
+
     const robotImg = new Image();
     robotImg.src = "robot-green-screen.png";
     robotImg.onload = () => {
       const sx = Math.round(robotImg.width * 0.04), sy = Math.round(robotImg.height * 0.09);
       const sw = Math.round(robotImg.width * 0.92), sh = Math.round(robotImg.height * 0.57);
       robotCropRect = { sx, sy, sw, sh };
-      robotCanvas.width = robotShadeCanvas.width = robotMaskCanvas.width = sw;
-      robotCanvas.height = robotShadeCanvas.height = robotMaskCanvas.height = sh;
+      robotCanvas.width = robotShadeCanvas.width = robotMaskCanvas.width = robotInkCanvas.width = sw;
+      robotCanvas.height = robotShadeCanvas.height = robotMaskCanvas.height = robotInkCanvas.height = sh;
 
       robotShadeCtx.drawImage(robotImg, sx, sy, sw, sh, 0, 0, sw, sh);
       try {
@@ -348,44 +358,60 @@
 
         const shadeImg = robotShadeCtx.getImageData(0, 0, sw, sh);
         const maskImg = robotMaskCtx.createImageData(sw, sh);
+        const inkImg = robotInkCtx.createImageData(sw, sh);
         for (let i = 0; i < sw * sh; i++) {
-          maskImg.data[i * 4] = 255;
-          maskImg.data[i * 4 + 1] = 255;
-          maskImg.data[i * 4 + 2] = 255;
-          maskImg.data[i * 4 + 3] = shadeImg.data[i * 4 + 3];
+          const p = i * 4;
+          const a = shadeImg.data[p + 3];
+          maskImg.data[p] = 255;
+          maskImg.data[p + 1] = 255;
+          maskImg.data[p + 2] = 255;
+          maskImg.data[p + 3] = a;
+
+          // Tách lớp nét mực trung tính (không giữ sắc xanh lá gốc)
+          const r = shadeImg.data[p], g = shadeImg.data[p + 1], b = shadeImg.data[p + 2];
+          const minCh = Math.min(r, g, b);
+          const ink = Math.max(0, Math.min(255, Math.round(minCh * 1.15)));
+          inkImg.data[p] = ink;
+          inkImg.data[p + 1] = ink;
+          inkImg.data[p + 2] = ink;
+          inkImg.data[p + 3] = a;
         }
         robotMaskCtx.putImageData(maskImg, 0, 0);
+        robotInkCtx.putImageData(inkImg, 0, 0);
         robotFallbackReady = false;
       } catch (_) {
         robotFallbackReady = true;
       }
-      applyRobotColor("default");
+      applyRobotColor("random");
     };
 
     function applyRobotColor(mode) {
       if (!robotCanvas.width) return;
       const w = robotCanvas.width, h = robotCanvas.height;
-      const pal = mode === "ice" ? randomBluePalette() : (PALETTES[mode] || PALETTES.default);
+      const pal = mode === "ice"
+        ? randomBluePalette()
+        : (mode === "random" ? randomAnyPalette() : (PALETTES[mode] || randomAnyPalette()));
 
       robotCtx.clearRect(0, 0, w, h);
       if (robotFallbackReady) {
         robotCtx.drawImage(robotImg, robotCropRect.sx, robotCropRect.sy, robotCropRect.sw, robotCropRect.sh, 0, 0, w, h);
         robotCtx.globalCompositeOperation = "source-atop";
         robotCtx.fillStyle = pal.fill;
-        robotCtx.globalAlpha = 0.55;
+        robotCtx.globalAlpha = 0.65;
         robotCtx.fillRect(0, 0, w, h);
         robotCtx.globalAlpha = 1;
         robotCtx.globalCompositeOperation = "source-over";
       } else {
-        // Phủ màu rõ ràng lên toàn bộ vùng robot đã tách nền xanh lá
+        // 1. Phủ màu ngẫu nhiên lên toàn bộ vùng robot
         robotCtx.globalCompositeOperation = "source-over";
         robotCtx.drawImage(robotMaskCanvas, 0, 0);
         robotCtx.globalCompositeOperation = "source-in";
         robotCtx.fillStyle = pal.fill;
         robotCtx.fillRect(0, 0, w, h);
-        // Trộn thêm nét mực/bóng gốc để giữ chi tiết
+        // 2. Nhân nét mực trung tính (không còn sắc xanh lá gốc)
         robotCtx.globalCompositeOperation = "multiply";
-        robotCtx.drawImage(robotShadeCanvas, 0, 0);
+        robotCtx.drawImage(robotInkCanvas, 0, 0);
+        // 3. Khóa chặt theo mask để giữ trong suốt & khe giữa 2 chân
         robotCtx.globalCompositeOperation = "destination-in";
         robotCtx.drawImage(robotMaskCanvas, 0, 0);
         robotCtx.globalCompositeOperation = "source-over";

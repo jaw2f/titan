@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Robot Trong Không Gian</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+
+    body {
+      background: radial-gradient(circle at 50% 45%, #0c1430 0%, #050814 72%, #020308 100%);
+      overflow: hidden; height: 100vh; width: 100vw;
+      font-family: system-ui, -apple-system, sans-serif; color: #fff;
+    }
+
+    #spaceCanvas, #fxCanvas { position: fixed; inset: 0; pointer-events: none; }
+    #spaceCanvas { z-index: 1; }
+    #fxCanvas { z-index: 6; }
+    #stage { position: relative; width: 100%; height: 100%; z-index: 2; }
+    #stage.is-shaking { animation: stageShake var(--shake-dur, 0.19s) ease-out; }
+
+    .asteroid-wrap { position: absolute; cursor: pointer; z-index: 3; transition: transform 0.14s ease; }
+    .asteroid-wrap:active { transform: scale(0.93) !important; }
+
+    .ssj-aura {
+      position: absolute; inset: -8%; border-radius: 50%; pointer-events: none; z-index: 1;
+      filter: blur(10px); opacity: 0.78;
+    }
+    .aura-blue { background: radial-gradient(circle, rgba(165, 244, 255, 0.72) 0%, rgba(45, 195, 255, 0.38) 54%, rgba(0, 125, 255, 0) 80%); }
+    .aura-orange { background: radial-gradient(circle, rgba(255, 228, 138, 0.7) 0%, rgba(255, 145, 38, 0.36) 54%, rgba(225, 75, 0, 0) 80%); }
+    .aura-black { background: radial-gradient(circle, rgba(255, 190, 95, 0.72) 0%, rgba(245, 88, 18, 0.4) 54%, rgba(175, 20, 0, 0) 80%); }
+
+    .asteroid, #robot-canvas {
+      position: relative; z-index: 2; width: 100%; height: auto; display: block;
+      -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
+      -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+    }
+
+    #ast-blue-wrap { top: 9%; left: 9%; width: min(25vw, 230px); animation: floatA 6.5s ease-in-out infinite; }
+    #ast-orange-wrap { top: 11%; right: 9%; width: min(23vw, 215px); animation: floatB 7.2s ease-in-out infinite; }
+    #ast-black-wrap { bottom: 8%; right: 11%; width: min(24vw, 225px); animation: floatC 6.8s ease-in-out infinite; }
+
+    #ast-black-wrap.is-pulled {
+      animation: none; z-index: 5;
+      transform: translate3d(var(--pull-x, 0px), var(--pull-y, 0px), 0) scale(0.84);
+    }
+    #ast-black-wrap.is-pulled .aura-black {
+      animation: auraPullPulse 0.32s ease-in-out infinite;
+    }
+    #ast-black-wrap.is-hidden-blast { opacity: 0; transition: opacity 0.12s ease-out; }
+
+    #robot-wrap {
+      position: absolute; top: 53%; left: 47%; transform: translate(-50%, -50%);
+      width: min(35vw, 310px); z-index: 4;
+      animation: floatRobot 5.2s ease-in-out infinite; pointer-events: none;
+    }
+    #robot-canvas {
+      transform: scaleX(1);
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), filter 0.35s ease;
+    }
+    #robot-canvas.flip-left { transform: scaleX(-1); }
+
+    #robot-hand-hit {
+      position: absolute; top: 56%; left: 61%; width: 78px; height: 78px;
+      margin-left: -39px; margin-top: -39px; border-radius: 50%; z-index: 8;
+      cursor: pointer; background: transparent; border: none; pointer-events: auto;
+      transition: left 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #robot-hand-hit.hand-left { left: 33%; }
+
+    @keyframes stageShake {
+      0%   { transform: translate3d(0, 0, 0); }
+      18%  { transform: translate3d(calc(var(--shake-x, 12px) * -1), calc(var(--shake-y, 8px) * 0.8), 0); }
+      38%  { transform: translate3d(var(--shake-x, 12px), calc(var(--shake-y, 8px) * -0.9), 0); }
+      60%  { transform: translate3d(calc(var(--shake-x, 12px) * -0.7), calc(var(--shake-y, 8px) * -0.5), 0); }
+      80%  { transform: translate3d(calc(var(--shake-x, 12px) * 0.45), calc(var(--shake-y, 8px) * 0.4), 0); }
+      100% { transform: translate3d(0, 0, 0); }
+    }
+    @keyframes auraPullPulse {
+      0%, 100% { inset: -8%; opacity: 0.78; filter: blur(10px); }
+      50% { inset: -18%; opacity: 1; filter: blur(15px); }
+    }
+    @keyframes floatRobot { 0%, 100% { transform: translate(-50%, -50%) rotate(-1.2deg); } 50% { transform: translate(-50%, calc(-50% - 14px)) rotate(1.2deg); } }
+    @keyframes floatA { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-13px) rotate(3deg); } }
+    @keyframes floatB { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(12px) rotate(-4deg); } }
+    @keyframes floatC { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-10px) rotate(2.5deg); } }
+
+    @media (max-width: 640px) {
+      #ast-blue-wrap { top: 8%; left: 4%; width: 126px; }
+      #ast-orange-wrap { top: 10%; right: 4%; width: 118px; }
+      #ast-black-wrap { bottom: 10%; right: 6%; width: 126px; }
+      #robot-wrap { top: 58%; left: 44%; width: 205px; }
+      #robot-hand-hit { width: 58px; height: 58px; margin-left: -29px; margin-top: -29px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="spaceCanvas"></canvas>
+
+  <div id="stage">
+    <div id="ast-blue-wrap" class="asteroid-wrap"><div class="ssj-aura aura-blue"></div><canvas id="ast-blue" class="asteroid"></canvas></div>
+    <div id="ast-orange-wrap" class="asteroid-wrap"><div class="ssj-aura aura-orange"></div><canvas id="ast-orange" class="asteroid"></canvas></div>
+    <div id="ast-black-wrap" class="asteroid-wrap"><div class="ssj-aura aura-black"></div><canvas id="ast-black" class="asteroid"></canvas></div>
+
+    <div id="robot-wrap">
+      <canvas id="robot-canvas"></canvas>
+      <button id="robot-hand-hit" type="button" aria-label="Kích hoạt từ trường từ bàn tay robot"></button>
+    </div>
+  </div>
+
+  <canvas id="fxCanvas"></canvas>
+
+  <script>
+    const stageEl = document.getElementById("stage");
+    const spaceCanvas = document.getElementById("spaceCanvas"), sCtx = spaceCanvas.getContext("2d");
+    const fxCanvas = document.getElementById("fxCanvas"), fxCtx = fxCanvas.getContext("2d");
+    let W = window.innerWidth, H = window.innerHeight;
+    const resize = () => { W = window.innerWidth; H = window.innerHeight; spaceCanvas.width = fxCanvas.width = W; spaceCanvas.height = fxCanvas.height = H; };
+    window.addEventListener("resize", resize); resize();
+
+    function shakeStage(intensity = 12, durationMs = 190) {
+      stageEl.style.setProperty("--shake-x", `${intensity}px`);
+      stageEl.style.setProperty("--shake-y", `${Math.round(intensity * 0.68)}px`);
+      stageEl.style.setProperty("--shake-dur", `${durationMs}ms`);
+      stageEl.classList.remove("is-shaking");
+      void stageEl.offsetWidth;
+      stageEl.classList.add("is-shaking");
+    }
+
+    const stars = Array.from({ length: 140 }, () => ({
+      x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.35 + 0.3,
+      a: Math.random() * 0.65 + 0.15, da: (Math.random() * 0.008 + 0.002) * (Math.random() > 0.5 ? 1 : -1)
+    }));
+
+    let comet = null;
+    const DIAGONAL_ANGLES = [Math.PI * 0.25, Math.PI * 0.75, -Math.PI * 0.25, -Math.PI * 0.75];
+
+    function spawnComet() {
+      if (comet) return;
+      const angle = DIAGONAL_ANGLES[Math.floor(Math.random() * 4)] + (Math.random() - 0.5) * 0.14;
+      const speed = 4.2 + Math.random() * 2.2, vx = Math.cos(angle) * speed, vy = Math.sin(angle) * speed;
+      const x = vx > 0 ? (Math.random() < 0.5 ? Math.random() * W * 0.7 : -40) : (Math.random() < 0.5 ? W * 0.3 + Math.random() * W * 0.7 : W + 40);
+      const y = vy > 0 ? -40 : H + 40;
+      const sparks = Array.from({ length: 5 }, (_, i) => ({
+        t: 0.14 + i * 0.15 + (Math.random() - 0.5) * 0.06,
+        side: i % 2 === 0 ? 1 : -1,
+        spread: 14 + Math.random() * 22,
+        len: 24 + Math.random() * 26
+      }));
+      comet = { x, y, vx, vy, tail: 235, life: 0, maxLife: Math.ceil((Math.max(W, H) + 320) / speed), sparks };
+    }
+    setTimeout(spawnComet, 2400);
+    setInterval(() => { if (!document.hidden && Math.random() < 0.78) spawnComet(); }, 5200);
+
+    function drawComet(ctx, c) {
+      const fade = Math.min(1, (c.maxLife - c.life) / 25);
+      const angle = Math.atan2(c.vy, c.vx);
+      const L = c.tail;
+
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(angle);
+      ctx.globalCompositeOperation = "lighter";
+
+      // 1. Dải khí tỏa rộng (xanh lam - tím - cam đỏ ở đuôi)
+      const plume = ctx.createLinearGradient(16, 0, -L, 0);
+      plume.addColorStop(0, `rgba(255, 244, 214, ${0.88 * fade})`);
+      plume.addColorStop(0.22, `rgba(175, 215, 255, ${0.58 * fade})`);
+      plume.addColorStop(0.55, `rgba(148, 122, 245, ${0.38 * fade})`);
+      plume.addColorStop(0.84, `rgba(225, 92, 62, ${0.24 * fade})`);
+      plume.addColorStop(1, "rgba(180, 55, 35, 0)");
+      ctx.fillStyle = plume;
+      ctx.beginPath();
+      ctx.moveTo(18, -11);
+      ctx.quadraticCurveTo(-L * 0.35, -34, -L, -54);
+      ctx.lineTo(-L * 0.92, 0);
+      ctx.lineTo(-L, 50);
+      ctx.quadraticCurveTo(-L * 0.35, 30, 18, 11);
+      ctx.closePath();
+      ctx.fill();
+
+      // 2. Luồng cháy trung tâm trắng vàng -> cam
+      const core = ctx.createLinearGradient(14, 0, -L * 0.72, 0);
+      core.addColorStop(0, `rgba(255, 255, 250, ${0.98 * fade})`);
+      core.addColorStop(0.35, `rgba(255, 224, 175, ${0.72 * fade})`);
+      core.addColorStop(0.75, `rgba(255, 138, 86, ${0.26 * fade})`);
+      core.addColorStop(1, "rgba(255, 90, 40, 0)");
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.moveTo(14, -7);
+      ctx.lineTo(-L * 0.72, -16);
+      ctx.lineTo(-L * 0.72, 15);
+      ctx.lineTo(14, 7);
+      ctx.closePath();
+      ctx.fill();
+
+      // 3. Các tia lửa mảnh tách dọc hai bên đuôi
+      for (const sp of c.sparks) {
+        const sx = -L * sp.t;
+        const sy = sp.side * (6 + sp.t * sp.spread);
+        const ex = sx - sp.len;
+        const ey = sy + sp.side * 9;
+        const sg = ctx.createLinearGradient(sx, sy, ex, ey);
+        sg.addColorStop(0, `rgba(255, 240, 210, ${0.82 * fade})`);
+        sg.addColorStop(0.5, `rgba(255, 155, 110, ${0.38 * fade})`);
+        sg.addColorStop(1, "rgba(255, 90, 60, 0)");
+        ctx.strokeStyle = sg;
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      }
+
+      // 4. Quầng lửa bao quanh đầu sao + nhân đá tối
+      const headGlow = ctx.createRadialGradient(2, 0, 3, 2, 0, 34);
+      headGlow.addColorStop(0, `rgba(255, 255, 245, ${0.96 * fade})`);
+      headGlow.addColorStop(0.42, `rgba(255, 176, 72, ${0.65 * fade})`);
+      headGlow.addColorStop(0.78, `rgba(220, 72, 24, ${0.24 * fade})`);
+      headGlow.addColorStop(1, "rgba(180, 40, 10, 0)");
+      ctx.fillStyle = headGlow;
+      ctx.beginPath();
+      ctx.arc(2, 0, 34, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalCompositeOperation = "source-over";
+      ctx.fillStyle = `rgba(58, 38, 34, ${0.92 * fade})`;
+      ctx.beginPath();
+      ctx.ellipse(3, 0, 9.5, 7.2, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    let spaceRafId = null, fxRafId = null, hiddenAt = null;
+
+    function drawSpace() {
+      if (document.hidden) { spaceRafId = null; return; }
+      sCtx.clearRect(0, 0, W, H);
+      for (const st of stars) {
+        st.a += st.da; if (st.a <= 0.12 || st.a >= 0.82) st.da *= -1;
+        sCtx.fillStyle = `rgba(220,235,255,${st.a})`;
+        sCtx.beginPath(); sCtx.arc(st.x, st.y, st.r, 0, Math.PI * 2); sCtx.fill();
+      }
+      if (comet) {
+        comet.x += comet.vx; comet.y += comet.vy; comet.life++;
+        drawComet(sCtx, comet);
+        if (comet.life >= comet.maxLife) comet = null;
+      }
+      spaceRafId = requestAnimationFrame(drawSpace);
+    }
+
+    function floodRemoveBg(ctx, w, h, isBg) {
+      const img = ctx.getImageData(0, 0, w, h), d = img.data;
+      const visited = new Uint8Array(w * h), queue = new Int32Array(w * h);
+      let head = 0, tail = 0;
+      const push = (x, y) => {
+        if (x < 0 || y < 0 || x >= w || y >= h) return;
+        const idx = y * w + x; if (visited[idx]) return;
+        const p = idx * 4;
+        if (isBg(d[p], d[p + 1], d[p + 2])) { visited[idx] = 1; queue[tail++] = idx; }
+      };
+      for (let x = 0; x < w; x++) { push(x, 0); push(x, h - 1); }
+      for (let y = 0; y < h; y++) { push(0, y); push(w - 1, y); }
+      while (head < tail) {
+        const idx = queue[head++], x = idx % w, y = (idx - x) / w;
+        push(x + 1, y); push(x - 1, y); push(x, y + 1); push(x, y - 1);
+      }
+      for (let i = 0; i < w * h; i++) if (visited[i]) d[i * 4 + 3] = 0;
+      const alpha = new Uint8Array(w * h);
+      for (let i = 0; i < w * h; i++) alpha[i] = d[i * 4 + 3];
+      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x;
+        if (alpha[i] && (!alpha[i - 1] || !alpha[i + 1] || !alpha[i - w] || !alpha[i + w])) d[i * 4 + 3] = Math.round(alpha[i] * 0.65);
+      }
+      ctx.putImageData(img, 0, 0);
+    }
+
+    function keepLargestComponent(ctx, w, h) {
+      const img = ctx.getImageData(0, 0, w, h), d = img.data;
+      const seen = new Uint8Array(w * h), queue = new Int32Array(w * h), comps = [];
+      for (let i = 0; i < w * h; i++) {
+        if (seen[i] || d[i * 4 + 3] < 20) continue;
+        let head = 0, tail = 0; seen[i] = 1; queue[tail++] = i;
+        while (head < tail) {
+          const cur = queue[head++], x = cur % w, y = (cur - x) / w;
+          for (const n of [x > 0 ? cur - 1 : -1, x < w - 1 ? cur + 1 : -1, y > 0 ? cur - w : -1, y < h - 1 ? cur + w : -1]) {
+            if (n >= 0 && !seen[n] && d[n * 4 + 3] >= 20) { seen[n] = 1; queue[tail++] = n; }
+          }
+        }
+        comps.push(queue.slice(0, tail));
+      }
+      if (comps.length <= 1) return;
+      comps.sort((a, b) => b.length - a.length);
+      const keep = new Uint8Array(w * h);
+      for (const idx of comps[0]) keep[idx] = 1;
+      for (let i = 0; i < w * h; i++) if (!keep[i]) d[i * 4 + 3] = 0;
+      ctx.putImageData(img, 0, 0);
+    }
+
+    const robotCanvas = document.getElementById("robot-canvas"), robotCtx = robotCanvas.getContext("2d");
+    const handHit = document.getElementById("robot-hand-hit");
+    const robotShadeCanvas = document.createElement("canvas"), robotShadeCtx = robotShadeCanvas.getContext("2d");
+
+    const PALETTES = {
+      default: { base: "#f3d8be", highlight: "#fff8eb", glow: "rgba(218, 152, 102, 0.55)", hlAlpha: 0.22, rgb: [214, 156, 112] },
+      ice:     { base: "#47c7f5", highlight: "#d8f9ff", glow: "rgba(126, 240, 255, 0.65)", hlAlpha: 0.14 },
+      rock:    { base: "#d67a36", highlight: "#ffd29b", glow: "rgba(255, 185, 92, 0.62)", hlAlpha: 0.14 },
+      lava:    { base: "#4e231c", highlight: "#ff7a24", glow: "rgba(255, 95, 35, 0.68)", hlAlpha: 0.24 }
+    };
+
+    const robotImg = new Image();
+    robotImg.src = "robot.jpg";
+    robotImg.onload = () => {
+      const sx = Math.round(robotImg.width * 0.08), sy = Math.round(robotImg.height * 0.11);
+      const sw = Math.round(robotImg.width * 0.80), sh = Math.round(robotImg.height * 0.54);
+      robotCanvas.width = robotShadeCanvas.width = sw; robotCanvas.height = robotShadeCanvas.height = sh;
+      robotShadeCtx.drawImage(robotImg, sx, sy, sw, sh, 0, 0, sw, sh);
+      floodRemoveBg(robotShadeCtx, sw, sh, (r, g, b) => (0.299 * r + 0.587 * g + 0.114 * b) > 195);
+      const maskUrl = robotShadeCanvas.toDataURL("image/png");
+      robotCanvas.style.webkitMaskImage = robotCanvas.style.maskImage = `url(${maskUrl})`;
+      applyRobotColor("default");
+    };
+
+    function applyRobotColor(mode) {
+      if (!robotShadeCanvas.width) return;
+      const w = robotCanvas.width, h = robotCanvas.height, pal = PALETTES[mode] || PALETTES.default;
+      robotCtx.clearRect(0, 0, w, h);
+      robotCtx.globalCompositeOperation = "source-over";
+      robotCtx.drawImage(robotShadeCanvas, 0, 0);
+      robotCtx.globalCompositeOperation = mode === "lava" ? "color-dodge" : "multiply";
+      robotCtx.fillStyle = pal.base; robotCtx.fillRect(0, 0, w, h);
+      robotCtx.globalCompositeOperation = "lighter"; robotCtx.fillStyle = pal.highlight;
+      robotCtx.globalAlpha = pal.hlAlpha; robotCtx.fillRect(0, 0, w, h);
+      robotCtx.globalAlpha = 1;
+      robotCanvas.style.filter = `drop-shadow(0 0 15px ${pal.glow})`;
+    }
+
+    function tintRobot(mode) {
+      const flipped = mode === "ice";
+      robotCanvas.classList.toggle("flip-left", flipped); handHit.classList.toggle("hand-left", flipped);
+      applyRobotColor(mode);
+    }
+
+    const sceneImg = new Image();
+    sceneImg.src = "scene.jpg";
+    sceneImg.onload = () => {
+      const crop = (id, rx, ry, rw, rh) => {
+        const c = document.getElementById(id), ctx = c.getContext("2d");
+        const sx = Math.round(sceneImg.width * rx), sy = Math.round(sceneImg.height * ry);
+        const sw = Math.round(sceneImg.width * rw), sh = Math.round(sceneImg.height * rh);
+        c.width = sw; c.height = sh;
+        ctx.drawImage(sceneImg, sx, sy, sw, sh, 0, 0, sw, sh);
+        floodRemoveBg(ctx, sw, sh, (r, g, b) => (r < 28 && g < 36 && b < 68) || (r > 235 && g > 235 && b > 235));
+        keepLargestComponent(ctx, sw, sh);
+        const maskUrl = c.toDataURL("image/png");
+        c.style.webkitMaskImage = c.style.maskImage = `url(${maskUrl})`;
+      };
+      crop("ast-blue", 0.13, 0.11, 0.34, 0.31);
+      crop("ast-orange", 0.59, 0.18, 0.31, 0.28);
+      crop("ast-black", 0.56, 0.59, 0.32, 0.29);
+    };
+
+    const lavaSprite = (() => {
+      const c = document.createElement("canvas"), size = 64;
+      c.width = c.height = size;
+      const ctx = c.getContext("2d");
+      const g = ctx.createRadialGradient(size * 0.45, size * 0.45, 2, size * 0.5, size * 0.5, size * 0.46);
+      g.addColorStop(0, "#fff39e"); g.addColorStop(0.42, "#ff6a00");
+      g.addColorStop(0.82, "#b81400"); g.addColorStop(1, "rgba(120, 10, 0, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.ellipse(size * 0.5, size * 0.5, size * 0.46, size * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+      return c;
+    })();
+
+    const MAX_PARTICLES = 145, particles = [], shockwaves = [];
+    let tractorBeam = null, blackPullAnim = null;
+
+    function spawnBurst(x, y, type, multiplier = 1) {
+      shockwaves.push({
+        x, y, r: 12, maxR: (type === "lava" ? 155 : 110) * multiplier,
+        alpha: 0.85, color: type === "ice" ? "#9ef2ff" : type === "rock" ? "#e5934c" : "#ff5a00"
+      });
+
+      if (type === "ice") {
+        for (let i = 0; i < 24; i++) {
+          if (particles.length >= MAX_PARTICLES) particles.shift();
+          const angle = Math.random() * Math.PI * 2, speed = Math.random() * 6.5 + 2.2;
+          particles.push({
+            kind: i % 3 === 0 ? "snowflake" : "iceShard", x, y,
+            vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 1.5,
+            size: Math.random() * 9.5 + 5.5, rot: Math.random() * Math.PI * 2,
+            vRot: (Math.random() - 0.5) * 0.22, gravity: 0.09, life: 1, decay: Math.random() * 0.014 + 0.01
+          });
+        }
+      } else if (type === "rock") {
+        for (let i = 0; i < 26; i++) {
+          if (particles.length >= MAX_PARTICLES) particles.shift();
+          const angle = Math.random() * Math.PI * 2, speed = Math.random() * 7 + 2.5;
+          const verts = Array.from({ length: 6 }, (_, k) => {
+            const a = (k / 6) * Math.PI * 2, rad = 0.65 + Math.random() * 0.5;
+            return [Math.cos(a) * rad, Math.sin(a) * rad];
+          });
+          particles.push({
+            kind: "rockChunk", x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 2.5,
+            size: Math.random() * 11 + 6.5, rot: Math.random() * Math.PI * 2,
+            vRot: (Math.random() - 0.5) * 0.28, gravity: 0.28,
+            color: ["#c97232", "#9e5320", "#6e3814", "#df9152"][i % 4], verts, life: 1, decay: Math.random() * 0.013 + 0.009
+          });
+        }
+      } else {
+        const count = Math.min(48, Math.round(32 * multiplier));
+        for (let i = 0; i < count; i++) {
+          if (particles.length >= MAX_PARTICLES) particles.shift();
+          const angle = Math.random() * Math.PI * 2, speed = (Math.random() * 8.2 + 2.6) * (multiplier > 1 ? 1.2 : 1);
+          particles.push({
+            kind: "lavaBlob", x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 2.8,
+            size: (Math.random() * 11.5 + 6.5) * (multiplier > 1 ? 1.16 : 1),
+            rot: Math.random() * Math.PI * 2, vRot: (Math.random() - 0.5) * 0.2,
+            gravity: 0.24, life: 1, decay: Math.random() * 0.015 + 0.01
+          });
+        }
+      }
+    }
+
+    function drawCrystal(ctx, size) {
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2, r = i % 2 === 0 ? size : size * 0.58;
+        const px = Math.cos(a) * r, py = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.fillStyle = "rgba(185, 246, 255, 0.95)"; ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+    }
+
+    function drawSnowflake(ctx, size) {
+      ctx.strokeStyle = "#e8fbff"; ctx.lineWidth = 1.5;
+      for (let i = 0; i < 3; i++) {
+        ctx.save(); ctx.rotate((i * Math.PI) / 3);
+        ctx.beginPath(); ctx.moveTo(-size, 0); ctx.lineTo(size, 0); ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    const getCenter = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+
+    function drawTractorBeam(ctx) {
+      if (!tractorBeam) return;
+      const blackEl = document.getElementById("ast-black-wrap"), hand = getCenter(handHit), black = getCenter(blackEl);
+      const dx = black.x - hand.x, dy = black.y - hand.y, dist = Math.hypot(dx, dy) || 1;
+      const alpha = Math.sin(Math.min(1, tractorBeam.t) * Math.PI) * 0.78, [r, g, b] = PALETTES.default.rgb;
+
+      ctx.save(); ctx.translate(hand.x, hand.y); ctx.rotate(Math.atan2(dy, dx));
+      const grad = ctx.createLinearGradient(0, 0, dist, 0);
+      grad.addColorStop(0, `rgba(${r},${g},${b},${alpha * 0.72})`); grad.addColorStop(0.65, `rgba(${r},${g},${b},${alpha * 0.32})`); grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+      ctx.fillStyle = grad; ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(dist, -58); ctx.lineTo(dist, 58); ctx.lineTo(0, 11); ctx.closePath(); ctx.fill();
+      for (let i = 0; i < 4; i++) {
+        const phase = (tractorBeam.phase + i * 0.25) % 1;
+        ctx.strokeStyle = `rgba(235,250,255,${(1 - phase) * alpha * 0.85})`; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.ellipse((1 - phase) * dist, 0, 5, 10 + (1 - phase) * 44, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function updateBlackPull() {
+      if (!blackPullAnim) return;
+      const blackEl = document.getElementById("ast-black-wrap");
+      const rawT = Math.min(1, (performance.now() - blackPullAnim.startMs) / blackPullAnim.durationMs);
+      const easedT = rawT * rawT * (3 - 2 * rawT);
+      blackEl.style.setProperty("--pull-x", `${(blackPullAnim.tx * easedT).toFixed(1)}px`);
+      blackEl.style.setProperty("--pull-y", `${(blackPullAnim.ty * easedT).toFixed(1)}px`);
+      if (tractorBeam) { tractorBeam.t = rawT; tractorBeam.phase = (tractorBeam.phase + 0.032) % 1; }
+      if (rawT >= 1) {
+        const c = getCenter(blackEl); blackPullAnim = null; tractorBeam = null;
+        blackEl.classList.add("is-hidden-blast"); spawnBurst(c.x, c.y, "lava", 1.35); shakeStage(18, 240);
+        setTimeout(() => { blackEl.style.setProperty("--pull-x", "0px"); blackEl.style.setProperty("--pull-y", "0px"); blackEl.classList.remove("is-pulled", "is-hidden-blast"); }, 420);
+      }
+    }
+
+    function drawParticles() {
+      if (document.hidden) { fxRafId = null; return; }
+      fxCtx.clearRect(0, 0, W, H);
+      updateBlackPull();
+      drawTractorBeam(fxCtx);
+
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const s = shockwaves[i]; s.r += 6; s.alpha -= 0.038;
+        if (s.alpha <= 0) { shockwaves.splice(i, 1); continue; }
+        fxCtx.globalAlpha = s.alpha; fxCtx.strokeStyle = s.color; fxCtx.lineWidth = 2.8;
+        fxCtx.beginPath(); fxCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2); fxCtx.stroke();
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx; p.y += p.vy; p.vy += p.gravity; p.rot += p.vRot; p.life -= p.decay;
+        if (p.life <= 0) { particles.splice(i, 1); continue; }
+        fxCtx.save(); fxCtx.globalAlpha = Math.max(0, p.life);
+        fxCtx.translate(p.x, p.y); fxCtx.rotate(p.rot);
+        if (p.kind === "iceShard") drawCrystal(fxCtx, p.size);
+        else if (p.kind === "snowflake") drawSnowflake(fxCtx, p.size * 0.75);
+        else if (p.kind === "rockChunk") {
+          fxCtx.beginPath();
+          p.verts.forEach(([vx, vy], idx) => { const px = vx * p.size, py = vy * p.size; if (idx === 0) fxCtx.moveTo(px, py); else fxCtx.lineTo(px, py); });
+          fxCtx.closePath(); fxCtx.fillStyle = p.color; fxCtx.fill();
+          fxCtx.lineWidth = 1.6; fxCtx.strokeStyle = "#3a1c0a"; fxCtx.stroke();
+        } else fxCtx.drawImage(lavaSprite, -p.size * 1.05, -p.size * 0.825, p.size * 2.1, p.size * 1.65);
+        fxCtx.restore();
+      }
+      fxRafId = requestAnimationFrame(drawParticles);
+    }
+
+    function startLoops() {
+      if (!spaceRafId) spaceRafId = requestAnimationFrame(drawSpace);
+      if (!fxRafId) fxRafId = requestAnimationFrame(drawParticles);
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        hiddenAt = performance.now();
+        if (spaceRafId) { cancelAnimationFrame(spaceRafId); spaceRafId = null; }
+        if (fxRafId) { cancelAnimationFrame(fxRafId); fxRafId = null; }
+      } else {
+        if (hiddenAt !== null && blackPullAnim) blackPullAnim.startMs += performance.now() - hiddenAt;
+        hiddenAt = null;
+        startLoops();
+      }
+    });
+
+    startLoops();
+
+    handHit.addEventListener("click", (e) => {
+      e.stopPropagation(); if (blackPullAnim) return;
+      const blackEl = document.getElementById("ast-black-wrap"), hand = getCenter(handHit), black = getCenter(blackEl);
+      const dx = hand.x - black.x, dy = hand.y - black.y, dist = Math.hypot(dx, dy) || 1, ratio = Math.max(0, (dist - 52) / dist);
+      blackEl.classList.remove("is-hidden-blast");
+      blackEl.classList.add("is-pulled");
+      blackPullAnim = { startMs: performance.now(), durationMs: 1350, tx: dx * ratio, ty: dy * ratio };
+      tractorBeam = { t: 0, phase: 0 };
+      shakeStage(9, 150);
+    });
+
+    [["ast-blue-wrap", "ice", 12, 180], ["ast-orange-wrap", "rock", 13, 190], ["ast-black-wrap", "lava", 16, 220]].forEach(([id, mode, shakePx, shakeMs]) => {
+      document.getElementById(id).addEventListener("click", (e) => {
+        const c = getCenter(e.currentTarget); spawnBurst(c.x, c.y, mode); tintRobot(mode);
+        shakeStage(shakePx, shakeMs);
+      });
+    });
+  </script>
+</body>
+</html>

@@ -255,7 +255,8 @@
       const visited = new Uint8Array(w * h), queue = new Int32Array(w * h);
       let head = 0, tail = 0;
 
-      const isGreenBg = (r, g, b) => (g - Math.max(r, b)) > 48 && g > 110;
+      // Nới ngưỡng để không ăn lẹm vào phần kim loại/nòng đạn của tay phải
+      const isGreenBg = (r, g, b) => (g - Math.max(r, b)) > 68 && g > 145;
       const push = (x, y) => {
         if (x < 0 || y < 0 || x >= w || y >= h) return;
         const idx = y * w + x; if (visited[idx]) return;
@@ -272,6 +273,25 @@
 
       for (let i = 0; i < w * h; i++) {
         if (visited[i]) d[i * 4 + 3] = 0;
+      }
+      ctx.putImageData(img, 0, 0);
+    }
+
+    function removeTinySpecks(ctx, w, h, minSize = 14) {
+      const img = ctx.getImageData(0, 0, w, h), d = img.data;
+      const seen = new Uint8Array(w * h), queue = new Int32Array(w * h);
+      for (let i = 0; i < w * h; i++) {
+        if (seen[i] || d[i * 4 + 3] < 20) continue;
+        let head = 0, tail = 0; seen[i] = 1; queue[tail++] = i;
+        while (head < tail) {
+          const cur = queue[head++], x = cur % w, y = (cur - x) / w;
+          for (const n of [x > 0 ? cur - 1 : -1, x < w - 1 ? cur + 1 : -1, y > 0 ? cur - w : -1, y < h - 1 ? cur + w : -1]) {
+            if (n >= 0 && !seen[n] && d[n * 4 + 3] >= 20) { seen[n] = 1; queue[tail++] = n; }
+          }
+        }
+        if (tail < minSize) {
+          for (let k = 0; k < tail; k++) d[queue[k] * 4 + 3] = 0;
+        }
       }
       ctx.putImageData(img, 0, 0);
     }
@@ -299,13 +319,12 @@
     }
 
     // =====================================================
-    // 3. GIỮ NGUYÊN CHI TIẾT 2 SÚNG VAI PHẢI (KHÔNG TÔ ĐEN)
+    // 3. GIỮ NGUYÊN 2 NÒNG ĐẠN TAY PHẢI + ĐỔI MÀU NHẸ
     // =====================================================
     const robotCanvas = document.getElementById("robot-canvas"), robotCtx = robotCanvas.getContext("2d");
     const handHit = document.getElementById("robot-hand-hit");
     const robotShadeCanvas = document.createElement("canvas"), robotShadeCtx = robotShadeCanvas.getContext("2d");
     const robotMaskCanvas = document.createElement("canvas"), robotMaskCtx = robotMaskCanvas.getContext("2d");
-    const robotDetailCanvas = document.createElement("canvas"), robotDetailCtx = robotDetailCanvas.getContext("2d");
     let robotFallbackReady = false;
     let robotCropRect = { sx: 0, sy: 0, sw: 1, sh: 1 };
     let lastHue = -1;
@@ -325,8 +344,7 @@
       const hue = candidates[Math.floor(Math.random() * candidates.length)];
       lastHue = hue;
       return {
-        tint: `hsla(${hue}, 82%, 68%, 0.28)`,
-        lift: `hsla(${hue}, 90%, 78%, 0.22)`
+        tint: `hsla(${hue}, 82%, 68%, 0.24)`
       };
     }
 
@@ -336,33 +354,22 @@
       const sx = Math.round(robotImg.width * 0.04), sy = Math.round(robotImg.height * 0.09);
       const sw = Math.round(robotImg.width * 0.92), sh = Math.round(robotImg.height * 0.57);
       robotCropRect = { sx, sy, sw, sh };
-      robotCanvas.width = robotShadeCanvas.width = robotMaskCanvas.width = robotDetailCanvas.width = sw;
-      robotCanvas.height = robotShadeCanvas.height = robotMaskCanvas.height = robotDetailCanvas.height = sh;
+      robotCanvas.width = robotShadeCanvas.width = robotMaskCanvas.width = sw;
+      robotCanvas.height = robotShadeCanvas.height = robotMaskCanvas.height = sh;
 
       robotShadeCtx.drawImage(robotImg, sx, sy, sw, sh, 0, 0, sw, sh);
       try {
         floodRemoveGreenBg(robotShadeCtx, sw, sh);
-        keepLargestComponent(robotShadeCtx, sw, sh);
+        removeTinySpecks(robotShadeCtx, sw, sh, 14);
 
         const shadeImg = robotShadeCtx.getImageData(0, 0, sw, sh);
         const maskImg = robotMaskCtx.createImageData(sw, sh);
-        const detailImg = robotDetailCtx.createImageData(sw, sh);
-
         for (let i = 0; i < sw * sh; i++) {
           const p = i * 4;
-          const a = shadeImg.data[p + 3];
           maskImg.data[p] = maskImg.data[p + 1] = maskImg.data[p + 2] = 255;
-          maskImg.data[p + 3] = a;
-
-          // Tách lớp sáng/nâng vùng tối (như 2 khẩu súng ở vai phải) để không bị tô đen bẹt
-          const r = shadeImg.data[p], g = shadeImg.data[p + 1], b = shadeImg.data[p + 2];
-          const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-          const lifted = a > 0 ? Math.min(255, Math.round(luma * 0.85 + 58)) : 0;
-          detailImg.data[p] = detailImg.data[p + 1] = detailImg.data[p + 2] = lifted;
-          detailImg.data[p + 3] = a;
+          maskImg.data[p + 3] = shadeImg.data[p + 3];
         }
         robotMaskCtx.putImageData(maskImg, 0, 0);
-        robotDetailCtx.putImageData(detailImg, 0, 0);
         robotFallbackReady = false;
       } catch (_) {
         robotFallbackReady = true;
@@ -383,19 +390,23 @@
         robotCtx.fillRect(0, 0, w, h);
         robotCtx.globalCompositeOperation = "source-over";
       } else {
-        // 1. Nền chi tiết đã nâng sáng (hiện rõ 2 nòng súng trên vai phải, không đen)
+        // 1. Vẽ toàn bộ robot đã tách nền (giữ nguyên 2 nòng đạn tay phải)
         robotCtx.globalCompositeOperation = "source-over";
-        robotCtx.drawImage(robotDetailCanvas, 0, 0);
+        robotCtx.drawImage(robotShadeCanvas, 0, 0);
 
-        // 2. Pha màu ngẫu nhiên nhẹ lên toàn thân
+        // 2. Phủ màu ngẫu nhiên nhẹ lên thân
         robotCtx.globalCompositeOperation = "source-atop";
         robotCtx.fillStyle = pal.tint;
         robotCtx.fillRect(0, 0, w, h);
 
-        // 3. Cộng sáng viền/khớp súng bằng `screen` nhẹ (không làm tối)
-        robotCtx.globalCompositeOperation = "screen";
-        robotCtx.globalAlpha = 0.25;
-        robotCtx.drawImage(robotShadeCanvas, 0, 0);
+        // 3. Khôi phục chi tiết 2 nòng đạn tay phải (vùng góc phải-giữa) từ ảnh gốc
+        const rx = Math.round(w * 0.56);
+        const ry = Math.round(h * 0.34);
+        const rw = Math.round(w * 0.44);
+        const rh = Math.round(h * 0.42);
+        robotCtx.globalCompositeOperation = "lighter";
+        robotCtx.globalAlpha = 0.35;
+        robotCtx.drawImage(robotShadeCanvas, rx, ry, rw, rh, rx, ry, rw, rh);
         robotCtx.globalAlpha = 1;
 
         // 4. Khóa chặt theo mask để nền & khe giữa 2 chân trong suốt

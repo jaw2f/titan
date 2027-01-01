@@ -298,7 +298,7 @@
     }
 
     // =====================================================
-    // 3. GIỮ NGUYÊN MASK TRONG SUỐT + PRESET MÀU ĐẸP
+    // 3. HIỆU ỨNG RANDOM MÀU ROBOT (KHÔNG THEO THIÊN THẠCH)
     // =====================================================
     const robotCanvas = document.getElementById("robot-canvas"), robotCtx = robotCanvas.getContext("2d");
     const handHit = document.getElementById("robot-hand-hit");
@@ -315,31 +315,16 @@
       [126, 255, 194]
     ];
 
-    const ICE_PRESETS = [
-      { hueDeg: 55, sat: 1.05, bright: 1.06, contrast: 1.08, glow: "rgba(110, 236, 255, 0.68)" }, // Cyan băng
-      { hueDeg: 38, sat: 1.02, bright: 1.04, contrast: 1.08, glow: "rgba(86, 238, 206, 0.64)" }, // Xanh ngọc
-      { hueDeg: 95, sat: 1.08, bright: 1.05, contrast: 1.10, glow: "rgba(92, 168, 255, 0.68)" }  // Xanh coban
-    ];
-
-    const RANDOM_PRESETS = [
-      { hueDeg: 155, sat: 1.04, bright: 1.07, contrast: 1.09, glow: "rgba(196, 130, 255, 0.66)" }, // Tím neon
-      { hueDeg: 82,  sat: 1.06, bright: 1.06, contrast: 1.08, glow: "rgba(102, 208, 255, 0.66)" }, // Xanh dương sáng
-      { hueDeg: -72, sat: 0.98, bright: 1.08, contrast: 1.10, glow: "rgba(255, 206, 108, 0.65)" }, // Vàng gold
-      { hueDeg: 215, sat: 1.02, bright: 1.09, contrast: 1.07, glow: "rgba(255, 142, 186, 0.65)" }, // Hồng coral
-      { hueDeg: 64,  sat: 0.88, bright: 1.12, contrast: 1.06, glow: "rgba(196, 244, 255, 0.62)" }  // Bạc / Cyan
-    ];
-
-    const MODE_PRESETS = {
-      rock: { hueDeg: -92,  sat: 1.06, bright: 1.04, contrast: 1.10, glow: "rgba(229, 147, 76, 0.64)" },
-      lava: { hueDeg: -118, sat: 1.14, bright: 1.04, contrast: 1.12, glow: "rgba(255, 95, 35, 0.68)" }
-    };
-
-    function randomBluePalette() {
-      return ICE_PRESETS[Math.floor(Math.random() * ICE_PRESETS.length)];
-    }
-
-    function randomHueShift() {
-      return RANDOM_PRESETS[Math.floor(Math.random() * RANDOM_PRESETS.length)];
+    function randomRobotColorStyle() {
+      const candidates = [35, 65, 95, 135, 175, 210, 245, 285, 320];
+      const hueDeg = candidates[Math.floor(Math.random() * candidates.length)];
+      const glowHue = (120 + hueDeg + 360) % 360;
+      return {
+        hueDeg,
+        sat: 1.2,
+        bright: 1.06,
+        glow: `hsla(${glowHue}, 92%, 64%, 0.65)`
+      };
     }
 
     const robotImg = new Image();
@@ -369,10 +354,10 @@
       } catch (_) {
         robotFallbackReady = true;
       }
-      applyRobotColor("random");
+      applyRobotRandomColor();
     };
 
-    function applyRobotColor(mode) {
+    function applyRobotRandomColor() {
       if (!robotCanvas.width) return;
       const w = robotCanvas.width, h = robotCanvas.height;
 
@@ -387,17 +372,14 @@
         robotCtx.globalCompositeOperation = "source-over";
       }
 
-      const cfg = mode === "ice"
-        ? randomBluePalette()
-        : (MODE_PRESETS[mode] || randomHueShift());
-
-      robotCanvas.style.filter = `hue-rotate(${cfg.hueDeg}deg) saturate(${cfg.sat}) brightness(${cfg.bright}) contrast(${cfg.contrast}) drop-shadow(0 0 15px ${cfg.glow})`;
+      const styleCfg = randomRobotColorStyle();
+      robotCanvas.style.filter = `hue-rotate(${styleCfg.hueDeg}deg) saturate(${styleCfg.sat}) brightness(${styleCfg.bright}) drop-shadow(0 0 15px ${styleCfg.glow})`;
     }
 
     function tintRobot(mode) {
       const flipped = mode === "ice";
       robotCanvas.classList.toggle("flip-left", flipped); handHit.classList.toggle("hand-left", flipped);
-      applyRobotColor(mode);
+      applyRobotRandomColor();
     }
 
     // =====================================================

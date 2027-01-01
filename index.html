@@ -299,12 +299,13 @@
     }
 
     // =====================================================
-    // 3. GIỮ NGUYÊN CHI TIẾT 2 SÚNG VAI PHẢI + ĐỔI MÀU NHẸ
+    // 3. GIỮ NGUYÊN CHI TIẾT 2 SÚNG VAI PHẢI (KHÔNG TÔ ĐEN)
     // =====================================================
     const robotCanvas = document.getElementById("robot-canvas"), robotCtx = robotCanvas.getContext("2d");
     const handHit = document.getElementById("robot-hand-hit");
     const robotShadeCanvas = document.createElement("canvas"), robotShadeCtx = robotShadeCanvas.getContext("2d");
     const robotMaskCanvas = document.createElement("canvas"), robotMaskCtx = robotMaskCanvas.getContext("2d");
+    const robotDetailCanvas = document.createElement("canvas"), robotDetailCtx = robotDetailCanvas.getContext("2d");
     let robotFallbackReady = false;
     let robotCropRect = { sx: 0, sy: 0, sw: 1, sh: 1 };
     let lastHue = -1;
@@ -324,7 +325,8 @@
       const hue = candidates[Math.floor(Math.random() * candidates.length)];
       lastHue = hue;
       return {
-        tint: `hsla(${hue}, 85%, 60%, 0.34)`
+        tint: `hsla(${hue}, 82%, 68%, 0.28)`,
+        lift: `hsla(${hue}, 90%, 78%, 0.22)`
       };
     }
 
@@ -334,8 +336,8 @@
       const sx = Math.round(robotImg.width * 0.04), sy = Math.round(robotImg.height * 0.09);
       const sw = Math.round(robotImg.width * 0.92), sh = Math.round(robotImg.height * 0.57);
       robotCropRect = { sx, sy, sw, sh };
-      robotCanvas.width = robotShadeCanvas.width = robotMaskCanvas.width = sw;
-      robotCanvas.height = robotShadeCanvas.height = robotMaskCanvas.height = sh;
+      robotCanvas.width = robotShadeCanvas.width = robotMaskCanvas.width = robotDetailCanvas.width = sw;
+      robotCanvas.height = robotShadeCanvas.height = robotMaskCanvas.height = robotDetailCanvas.height = sh;
 
       robotShadeCtx.drawImage(robotImg, sx, sy, sw, sh, 0, 0, sw, sh);
       try {
@@ -344,12 +346,23 @@
 
         const shadeImg = robotShadeCtx.getImageData(0, 0, sw, sh);
         const maskImg = robotMaskCtx.createImageData(sw, sh);
+        const detailImg = robotDetailCtx.createImageData(sw, sh);
+
         for (let i = 0; i < sw * sh; i++) {
           const p = i * 4;
+          const a = shadeImg.data[p + 3];
           maskImg.data[p] = maskImg.data[p + 1] = maskImg.data[p + 2] = 255;
-          maskImg.data[p + 3] = shadeImg.data[p + 3];
+          maskImg.data[p + 3] = a;
+
+          // Tách lớp sáng/nâng vùng tối (như 2 khẩu súng ở vai phải) để không bị tô đen bẹt
+          const r = shadeImg.data[p], g = shadeImg.data[p + 1], b = shadeImg.data[p + 2];
+          const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+          const lifted = a > 0 ? Math.min(255, Math.round(luma * 0.85 + 58)) : 0;
+          detailImg.data[p] = detailImg.data[p + 1] = detailImg.data[p + 2] = lifted;
+          detailImg.data[p + 3] = a;
         }
         robotMaskCtx.putImageData(maskImg, 0, 0);
+        robotDetailCtx.putImageData(detailImg, 0, 0);
         robotFallbackReady = false;
       } catch (_) {
         robotFallbackReady = true;
@@ -370,14 +383,22 @@
         robotCtx.fillRect(0, 0, w, h);
         robotCtx.globalCompositeOperation = "source-over";
       } else {
-        // Giữ nguyên ảnh gốc đã tách nền (2 súng vai phải giữ đủ chi tiết, không đen)
+        // 1. Nền chi tiết đã nâng sáng (hiện rõ 2 nòng súng trên vai phải, không đen)
         robotCtx.globalCompositeOperation = "source-over";
-        robotCtx.drawImage(robotShadeCanvas, 0, 0);
-        // Phủ nhẹ màu ngẫu nhiên bám theo silhouette
+        robotCtx.drawImage(robotDetailCanvas, 0, 0);
+
+        // 2. Pha màu ngẫu nhiên nhẹ lên toàn thân
         robotCtx.globalCompositeOperation = "source-atop";
         robotCtx.fillStyle = pal.tint;
         robotCtx.fillRect(0, 0, w, h);
-        // Khóa chặt theo mask để nền & khe giữa 2 chân trong suốt
+
+        // 3. Cộng sáng viền/khớp súng bằng `screen` nhẹ (không làm tối)
+        robotCtx.globalCompositeOperation = "screen";
+        robotCtx.globalAlpha = 0.25;
+        robotCtx.drawImage(robotShadeCanvas, 0, 0);
+        robotCtx.globalAlpha = 1;
+
+        // 4. Khóa chặt theo mask để nền & khe giữa 2 chân trong suốt
         robotCtx.globalCompositeOperation = "destination-in";
         robotCtx.drawImage(robotMaskCanvas, 0, 0);
         robotCtx.globalCompositeOperation = "source-over";

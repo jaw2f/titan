@@ -60,8 +60,8 @@
     #robot-canvas.flip-left { transform: scaleX(-1); }
 
     #robot-hand-hit {
-      position: absolute; top: 56%; left: 61%; width: 78px; height: 78px;
-      margin-left: -39px; margin-top: -39px; border-radius: 50%; z-index: 8;
+      position: absolute; top: 56%; left: 61%; width: 84px; height: 84px;
+      margin-left: -42px; margin-top: -42px; border-radius: 50%; z-index: 9;
       cursor: pointer; background: transparent; border: none; pointer-events: auto;
       transition: left 0.35s cubic-bezier(0.22, 1, 0.36, 1);
     }
@@ -81,7 +81,7 @@
       #ast-orange-wrap { top: 10%; right: 4%; width: 118px; }
       #ast-black-wrap { bottom: 10%; right: 6%; width: 126px; }
       #robot-wrap { top: 58%; left: 44%; width: 205px; }
-      #robot-hand-hit { width: 58px; height: 58px; margin-left: -29px; margin-top: -29px; }
+      #robot-hand-hit { width: 62px; height: 62px; margin-left: -31px; margin-top: -31px; }
     }
   </style>
 </head>
@@ -109,7 +109,6 @@
     const resize = () => { W = window.innerWidth; H = window.innerHeight; spaceCanvas.width = fxCanvas.width = W; spaceCanvas.height = fxCanvas.height = H; };
     window.addEventListener("resize", resize); resize();
 
-    // Rung màn hình bằng JS trực tiếp để thấy rõ và không bị CSS animation khựng
     let shakeState = null;
     function shakeStage(intensity = 15, durationMs = 260) {
       shakeState = { startMs: performance.now(), durationMs, intensity };
@@ -153,20 +152,34 @@
       const n = Math.hypot(c.vx, c.vy) || 1, ux = c.vx / n, uy = c.vy / n;
       for (let i = 0; i < 2; i++) {
         if (frostDust.length >= MAX_FROST) frostDust.shift();
-        const back = Math.random() * 38;
-        const spread = (Math.random() - 0.5) * 18;
+        const back = Math.random() * 38, spread = (Math.random() - 0.5) * 18;
         frostDust.push({
-          x: c.x - ux * back - uy * spread,
-          y: c.y - uy * back + ux * spread,
+          x: c.x - ux * back - uy * spread, y: c.y - uy * back + ux * spread,
           vx: -ux * (0.25 + Math.random() * 0.5) + (Math.random() - 0.5) * 0.65,
           vy: -uy * (0.25 + Math.random() * 0.5) + (Math.random() - 0.5) * 0.65,
-          r: Math.random() * 2.1 + 0.9,
-          life: 1,
-          decay: Math.random() * 0.018 + 0.012,
-          twinkle: Math.random() * Math.PI * 2,
-          spark: Math.random() < 0.35
+          r: Math.random() * 2.1 + 0.9, life: 1, decay: Math.random() * 0.018 + 0.012,
+          twinkle: Math.random() * Math.PI * 2, spark: Math.random() < 0.35
         });
       }
+    }
+
+    function drawCometHead(ctx, c, fade) {
+      const outer = ctx.createRadialGradient(c.x, c.y, 1, c.x, c.y, 18);
+      outer.addColorStop(0, `rgba(195, 248, 255, ${0.72 * fade})`);
+      outer.addColorStop(0.55, `rgba(255, 198, 224, ${0.28 * fade})`);
+      outer.addColorStop(1, "rgba(232, 130, 182, 0)");
+      ctx.fillStyle = outer;
+      ctx.beginPath(); ctx.arc(c.x, c.y, 18, 0, Math.PI * 2); ctx.fill();
+
+      const mid = ctx.createRadialGradient(c.x, c.y, 0.5, c.x, c.y, 9.5);
+      mid.addColorStop(0, `rgba(255, 255, 255, ${0.98 * fade})`);
+      mid.addColorStop(0.55, `rgba(126, 240, 255, ${0.82 * fade})`);
+      mid.addColorStop(1, "rgba(64, 188, 255, 0)");
+      ctx.fillStyle = mid;
+      ctx.beginPath(); ctx.arc(c.x, c.y, 9.5, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = `rgba(255, 255, 255, ${fade})`;
+      ctx.beginPath(); ctx.arc(c.x, c.y, 3.3, 0, Math.PI * 2); ctx.fill();
     }
 
     function drawComet(ctx, c) {
@@ -184,6 +197,8 @@
       pinkGrad.addColorStop(0, `rgba(255, 198, 224, ${0.72 * fade})`); pinkGrad.addColorStop(1, "rgba(232, 130, 182, 0)");
       ctx.strokeStyle = pinkGrad; ctx.lineWidth = 6.2;
       ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x + dx2, c.y + dy2); ctx.stroke();
+
+      drawCometHead(ctx, c, fade);
     }
 
     let spaceRafId = null, fxRafId = null, hiddenAt = null;
@@ -210,9 +225,7 @@
         sCtx.save();
         sCtx.globalAlpha = Math.max(0, a);
         sCtx.fillStyle = f.spark ? "#f2fdff" : "#9feaff";
-        sCtx.beginPath();
-        sCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        sCtx.fill();
+        sCtx.beginPath(); sCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2); sCtx.fill();
         if (f.spark) {
           const arm = f.r * 2.6;
           sCtx.strokeStyle = "#e8fbff"; sCtx.lineWidth = 0.9;
@@ -425,15 +438,15 @@
       if (!tractorBeam) return;
       const blackEl = document.getElementById("ast-black-wrap"), hand = getCenter(handHit), black = getCenter(blackEl);
       const dx = black.x - hand.x, dy = black.y - hand.y, dist = Math.hypot(dx, dy) || 1;
-      const alpha = Math.sin(Math.min(1, tractorBeam.t) * Math.PI) * 0.78, [r, g, b] = PALETTES.default.rgb;
+      const alpha = Math.sin(Math.min(1, tractorBeam.t) * Math.PI) * 0.85, [r, g, b] = PALETTES.default.rgb;
 
       ctx.save(); ctx.translate(hand.x, hand.y); ctx.rotate(Math.atan2(dy, dx));
       const grad = ctx.createLinearGradient(0, 0, dist, 0);
-      grad.addColorStop(0, `rgba(${r},${g},${b},${alpha * 0.72})`); grad.addColorStop(0.65, `rgba(${r},${g},${b},${alpha * 0.32})`); grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
-      ctx.fillStyle = grad; ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(dist, -58); ctx.lineTo(dist, 58); ctx.lineTo(0, 11); ctx.closePath(); ctx.fill();
+      grad.addColorStop(0, `rgba(${r},${g},${b},${alpha * 0.78})`); grad.addColorStop(0.65, `rgba(126,240,255,${alpha * 0.34})`); grad.addColorStop(1, "rgba(126,240,255,0)");
+      ctx.fillStyle = grad; ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(dist, -60); ctx.lineTo(dist, 60); ctx.lineTo(0, 12); ctx.closePath(); ctx.fill();
       for (let i = 0; i < 4; i++) {
         const phase = (tractorBeam.phase + i * 0.25) % 1;
-        ctx.strokeStyle = `rgba(235,250,255,${(1 - phase) * alpha * 0.85})`; ctx.lineWidth = 1.6;
+        ctx.strokeStyle = `rgba(235,250,255,${(1 - phase) * alpha * 0.88})`; ctx.lineWidth = 1.6;
         ctx.beginPath(); ctx.ellipse((1 - phase) * dist, 0, 5, 10 + (1 - phase) * 44, 0, 0, Math.PI * 2); ctx.stroke();
       }
       ctx.restore();
@@ -523,6 +536,7 @@
 
     [["ast-blue-wrap", "ice", 15, 250], ["ast-orange-wrap", "rock", 16, 260], ["ast-black-wrap", "lava", 20, 300]].forEach(([id, mode, shakePx, shakeMs]) => {
       document.getElementById(id).addEventListener("click", (e) => {
+        if (id === "ast-black-wrap" && blackPullAnim) return;
         const c = getCenter(e.currentTarget); spawnBurst(c.x, c.y, mode); tintRobot(mode);
         shakeStage(shakePx, shakeMs);
       });

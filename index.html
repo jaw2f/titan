@@ -24,6 +24,7 @@
     /* Thiên thạch + hào quang cố định */
     .asteroid-wrap { position: absolute; cursor: pointer; z-index: 3; transition: transform 0.14s ease; }
     .asteroid-wrap:active { transform: scale(0.93) !important; }
+    .asteroid-wrap.is-shaking { animation: astShake 0.34s cubic-bezier(0.36, 0.07, 0.19, 0.97) both !important; }
 
     .ssj-aura {
       position: absolute; inset: -8%; border-radius: 50%; pointer-events: none; z-index: 1;
@@ -71,6 +72,13 @@
     }
     #robot-hand-hit.hand-left { left: 33%; }
 
+    @keyframes astShake {
+      0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+      18% { transform: translate3d(-7px, -4px, 0) rotate(-3.2deg); }
+      38% { transform: translate3d(7px, 3px, 0) rotate(3.2deg); }
+      58% { transform: translate3d(-5px, 4px, 0) rotate(-2deg); }
+      78% { transform: translate3d(4px, -2px, 0) rotate(1.6deg); }
+    }
     @keyframes floatRobot { 0%, 100% { transform: translate(-50%, -50%) rotate(-1.2deg); } 50% { transform: translate(-50%, calc(-50% - 14px)) rotate(1.2deg); } }
     @keyframes floatA { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-13px) rotate(3deg); } }
     @keyframes floatB { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(12px) rotate(-4deg); } }
@@ -103,7 +111,7 @@
 
   <script>
     // =====================================================
-    // 1. NỀN SAO + SAO CHỔI 2 MÀU (4 ĐƯỜNG CHÉO)
+    // 1. NỀN SAO + SAO CHỔI 2 MÀU + FROST DUST (4 ĐƯỜNG CHÉO)
     // =====================================================
     const spaceCanvas = document.getElementById("spaceCanvas"), sCtx = spaceCanvas.getContext("2d");
     const fxCanvas = document.getElementById("fxCanvas"), fxCtx = fxCanvas.getContext("2d");
@@ -117,6 +125,7 @@
     }));
 
     let comet = null;
+    const frostDust = [];
     const DIAGONAL_ANGLES = [Math.PI * 0.25, Math.PI * 0.75, -Math.PI * 0.25, -Math.PI * 0.75];
 
     function spawnComet() {
@@ -130,11 +139,40 @@
     setTimeout(spawnComet, 2400);
     setInterval(() => { if (Math.random() < 0.78) spawnComet(); }, 5200);
 
+    function emitFrostDust(c, ux, uy) {
+      for (let i = 0; i < 2; i++) {
+        if (frostDust.length >= 90) frostDust.shift();
+        const back = Math.random() * c.tail * 0.9;
+        const perp = (Math.random() - 0.5) * 18;
+        frostDust.push({
+          x: c.x - ux * back - uy * perp,
+          y: c.y - uy * back + ux * perp,
+          vx: -ux * (0.35 + Math.random() * 0.5) + (Math.random() - 0.5) * 0.35,
+          vy: -uy * (0.35 + Math.random() * 0.5) + (Math.random() - 0.5) * 0.35,
+          r: Math.random() * 1.8 + 0.7,
+          a: 0.65 + Math.random() * 0.25,
+          decay: 0.014 + Math.random() * 0.012
+        });
+      }
+    }
+
+    function drawFrostDust(ctx) {
+      for (let i = frostDust.length - 1; i >= 0; i--) {
+        const d = frostDust[i];
+        d.x += d.vx; d.y += d.vy; d.a -= d.decay;
+        if (d.a <= 0) { frostDust.splice(i, 1); continue; }
+        ctx.fillStyle = `rgba(214, 248, 255, ${d.a})`;
+        ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
     function drawComet(ctx, c) {
       const n = Math.hypot(c.vx, c.vy) || 1;
       const ux = c.vx / n, uy = c.vy / n;
       const tx = c.x - ux * c.tail, ty = c.y - uy * c.tail;
       const fade = Math.min(1, (c.maxLife - c.life) / 25);
+
+      emitFrostDust(c, ux, uy);
 
       // Đuôi 1: xanh ngọc
       const ionGrad = ctx.createLinearGradient(c.x, c.y, tx, ty);
@@ -162,6 +200,7 @@
         sCtx.fillStyle = `rgba(220,235,255,${st.a})`;
         sCtx.beginPath(); sCtx.arc(st.x, st.y, st.r, 0, Math.PI * 2); sCtx.fill();
       }
+      drawFrostDust(sCtx);
       if (comet) {
         comet.x += comet.vx; comet.y += comet.vy; comet.life++;
         drawComet(sCtx, comet);
@@ -466,10 +505,20 @@
 
     function getCenter(el) { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
 
+    function triggerAsteroidShake(el) {
+      if (el.classList.contains("is-pulled")) return;
+      el.classList.remove("is-shaking");
+      void el.offsetWidth;
+      el.classList.add("is-shaking");
+      clearTimeout(el._shakeTimer);
+      el._shakeTimer = setTimeout(() => el.classList.remove("is-shaking"), 360);
+    }
+
     handHit.addEventListener("click", (e) => {
       e.stopPropagation(); if (blackPullAnim) return;
       const blackEl = document.getElementById("ast-black-wrap"), hand = getCenter(handHit), black = getCenter(blackEl);
       const dx = hand.x - black.x, dy = hand.y - black.y, dist = Math.hypot(dx, dy) || 1, ratio = Math.max(0, (dist - 52) / dist);
+      blackEl.classList.remove("is-shaking");
       blackEl.classList.add("is-pulled");
       blackPullAnim = { startMs: performance.now(), durationMs: 1350, tx: dx * ratio, ty: dy * ratio };
       tractorBeam = { t: 0, phase: 0 };
@@ -477,7 +526,11 @@
 
     [["ast-blue-wrap", "ice"], ["ast-orange-wrap", "rock"], ["ast-black-wrap", "lava"]].forEach(([id, mode]) => {
       document.getElementById(id).addEventListener("click", (e) => {
-        const c = getCenter(e.currentTarget); spawnBurst(c.x, c.y, mode); tintRobot(mode);
+        const wrap = e.currentTarget;
+        const c = getCenter(wrap);
+        triggerAsteroidShake(wrap);
+        spawnBurst(c.x, c.y, mode);
+        tintRobot(mode);
       });
     });
   </script>
